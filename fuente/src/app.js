@@ -527,4 +527,17 @@ $('#shareinv').addEventListener('click',async()=>{if(navigator.share){try{await 
 $('#newinv').addEventListener('click',async()=>{if(await askConfirm('Crear un enlace nuevo','El enlace anterior dejará de servir para unirse. Quien ya esté dentro sigue dentro.','Crear nuevo'))updateDoc(doc(fs,'hogares',H),{code:rnd(10)}).catch(fail)});
 getRedirectResult(auth).catch(e=>showLogin('No se pudo iniciar sesión ('+(e.code||'error')+').'));
 onAuthStateChanged(auth,u=>{if(u)enter(u);else{me=null;H=null;showLogin()}});
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator){
+  const hadCtrl=!!navigator.serviceWorker.controller;let reloading=false;
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{
+    const chk=()=>r.update().catch(()=>{});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chk()});
+    setInterval(chk,30*60000);
+  }).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(!hadCtrl||reloading)return;
+    if(!$('#sheetRoot').innerHTML){reloading=true;location.reload();return}
+    const b=document.createElement('div');b.className='toast';b.innerHTML='Hay una versión nueva. <button class="mini" style="margin-left:8px">Actualizar</button>';
+    b.querySelector('button').onclick=()=>location.reload();document.body.appendChild(b);
+  });
+}
