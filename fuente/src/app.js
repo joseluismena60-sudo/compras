@@ -139,6 +139,8 @@ function status(p){
   if(eff<add(hz,7))return{in:false,next:true,eff,snoozed,why:(snoozed?'Pospuesto hasta el ':'Se acabaría el ')+fmt(eff)};
   return{in:false,eff,snoozed};
 }
+const okImg=v=>typeof v==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
+const thumb=p=>okImg(p.img)?`<button class="thumbb" data-act="photo" data-id="${esc(p.id)}" aria-label="Ver foto de ${esc(p.name)}"><img src="${p.img}" alt=""></button>`:'';
 function season(p){const a=Array.isArray(p.season)?p.season.filter(x=>x>=1&&x<=12):[];return a.length&&a.length<12?a:null}
 const MN=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const storeList=()=>Object.values(S.stores).sort((a,b)=>(a.order||0)-(b.order||0)||String(a.name).localeCompare(b.name));
@@ -193,7 +195,7 @@ function rowHtml(p,st,sid){
   const where=pl.ci===999?'':(pl.shelf?pl.cat+' › '+pl.shelf:pl.cat);
   return `<div class="row ${st.got?'got':''} ${st.kind||''}">
     <button class="tick" data-act="tick" data-id="${esc(p.id)}" aria-label="${st.got?'Desmarcar':'Marcar comprado'} ${esc(p.name)}"><span>${st.got?'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>':''}</span></button>
-    <button class="main" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}${st.kind==='early'?'<span class="pill">adelantado</span>':st.kind==='season'?'<span class="pill">temporada</span>':''}</b><small><span class="why">${esc(st.why)}</span>${where?' · '+esc(where):''}${p.note?' · '+esc(p.note):''}</small></button>
+    ${thumb(p)}<button class="main" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}${st.kind==='early'?'<span class="pill">adelantado</span>':st.kind==='season'?'<span class="pill">temporada</span>':''}</b><small><span class="why">${esc(st.why)}</span>${where?' · '+esc(where):''}${p.note?' · '+esc(p.note):''}</small></button>
   </div>`;
 }
 
@@ -231,7 +233,7 @@ function renderList(){
       h+=`<div class="divider"><span>Otros productos · ${rest.length}</span></div><p class="note">No tocan esta semana. Toca + para añadirlos.</p>`;
       rest.forEach(x=>{const p=x[0];const s=S.stores[storeOf(p)];const st=x[1];
         const why=st.next?st.why:st.snoozed?'Pospuesto hasta el '+fmt(st.eff):st.eff?'Le quedan ~'+diff(st.eff,today())+' días':'Solo a mano';
-        h+=`<div class="row other"><button class="main" style="padding-left:14px" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(why)}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="addbtn" data-act="want" data-id="${esc(p.id)}" aria-label="Añadir ${esc(p.name)} a la lista">+</button></div></div>`});
+        h+=`<div class="row other">${thumb(p)}<button class="main" style="padding-left:14px" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(why)}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="addbtn" data-act="want" data-id="${esc(p.id)}" aria-label="Añadir ${esc(p.name)} a la lista">+</button></div></div>`});
     }
   }
   $('#listBody').innerHTML=h;
@@ -247,7 +249,7 @@ function renderProds(){
   const isSleep=p=>{const st=status(p);return !st.in&&(st.sleep||(st.snoozed&&st.eff>=add(shopDate(),7)))};
   const awake=list.filter(p=>!isSleep(p)),asleep=list.filter(isSleep);
   const sleepHtml=asleep.length?`<div class="divider"><span>Dormidos · ${asleep.length}</span></div><p class="note">Fuera de temporada o pospuestos. No salen en la lista hasta que les toque.</p>`+asleep.map(p=>{const st=status(p);const s=S.stores[storeOf(p)];
-    return `<div class="row other"><button class="main" style="padding-left:14px" data-act="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(st.sleep?st.why:'Pospuesto hasta el '+fmt(st.eff))}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="mini" data-act="wake" data-id="${esc(p.id)}">Despertar</button></div></div>`}).join(''):'';
+    return `<div class="row other">${thumb(p)}<button class="main" style="padding-left:14px" data-act="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(st.sleep?st.why:'Pospuesto hasta el '+fmt(st.eff))}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="mini" data-act="wake" data-id="${esc(p.id)}">Despertar</button></div></div>`}).join(''):'';
   $('#prodBody').innerHTML=awake.map(p=>{
     const st=status(p),s=S.stores[storeOf(p)],pl=place(p,storeOf(p));
     let info;
@@ -256,7 +258,7 @@ function renderProds(){
     else if(st.eff){const d=diff(st.eff,t);info='Quedan ~'+d+(d===1?' día':' días')}
     else info=+p.days?'Sin fecha de compra':'Solo cuando lo añadas';
     const loc=pl.ci===999?'':' · '+(pl.shelf||pl.cat);
-    return `<div class="row"><button class="main" style="padding-left:14px" data-act="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${s?`<span class="dot" style="background:${esc(s.color)}"></span> ${esc(s.name)}`:'Sin súper'}${esc(loc)} · ${esc(info)}</small></button>
+    return `<div class="row">${thumb(p)}<button class="main" style="padding-left:14px" data-act="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${s?`<span class="dot" style="background:${esc(s.color)}"></span> ${esc(s.name)}`:'Sin súper'}${esc(loc)} · ${esc(info)}</small></button>
       <div class="side"><button class="step" data-act="dminus" data-id="${esc(p.id)}" aria-label="Menos días">−</button><button class="days" data-act="edit" data-id="${esc(p.id)}">${+p.days?esc(p.days)+' d':'—'}</button><button class="step" data-act="dplus" data-id="${esc(p.id)}" aria-label="Más días">+</button></div></div>`;
   }).join('')+sleepHtml;
 }
@@ -323,6 +325,7 @@ function productSheet(p,preset){
     <div class="field"><label for="ps">Súper donde lo compras</label><select id="ps">${storeOptions(p.store,true)}</select></div>
     ${ss.map(s=>`<div class="field" data-locf="${esc(s.id)}"><label for="pl-${esc(s.id)}">Ubicación en ${esc(s.name)}</label><select id="pl-${esc(s.id)}" data-loc="${esc(s.id)}">${locOptions(s,(p.loc||{})[s.id])}</select></div>`).join('')}
     <div class="field"><label for="pb">Última vez que lo compraste</label><input id="pb" type="date" value="${esc(p.last||'')}"></div>
+    <div class="field"><span class="lbl">Foto (opcional)</span><div class="photo"><img id="pimg" alt="" ${okImg(p.img)?`src="${p.img}"`:'hidden'}><label class="btn small ghost" style="display:inline-flex;align-items:center">${okImg(p.img)?'Cambiar foto':'Hacer foto o elegir'}<input type="file" id="pfile" accept="image/*" hidden></label><button type="button" class="btn small ghost" id="pdel" ${okImg(p.img)?'':'hidden'}>Quitar</button></div></div>
     <div class="field"><label for="po">Nota (marca, cantidad…)</label><input id="po" value="${esc(p.note||'')}"></div>
     ${isNew?`<label class="check"><input type="checkbox" id="pw" ${preset&&preset.want?'checked':''}> Ponerlo en la lista de esta semana</label>`:''}
     <div class="btns"><button class="btn" type="submit">Guardar</button><button class="btn ghost" type="button" data-x>Cancelar</button>${isNew?'':'<button class="btn danger" type="button" data-del>Eliminar</button>'}</div></form>`);
@@ -331,6 +334,9 @@ function productSheet(p,preset){
   sh.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{pd.value=b.dataset.pre});
   const showLoc=()=>{const v=sh.querySelector('#ps').value;sh.querySelectorAll('[data-locf]').forEach(f=>{f.style.order='';f.querySelector('label').textContent='Ubicación en '+(S.stores[f.dataset.locf]||{}).name+(f.dataset.locf===v?' (habitual)':'')})};
   sh.querySelector('#ps').onchange=showLoc;showLoc();
+  let img=okImg(p.img)?p.img:null;
+  sh.querySelector('#pfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{img=await shrink(f);const im=sh.querySelector('#pimg');im.src=img;im.hidden=false;sh.querySelector('#pdel').hidden=false}catch(err){toast('No se pudo leer la imagen')}};
+  sh.querySelector('#pdel').onclick=()=>{img=null;sh.querySelector('#pimg').hidden=true;sh.querySelector('#pdel').hidden=true};
   sh.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true')));
   sh.querySelector('[data-x]').onclick=closeSheet;
   const del=sh.querySelector('[data-del]');
@@ -340,6 +346,7 @@ function productSheet(p,preset){
     const name=sh.querySelector('#pn').value.trim();if(!name)return;
     p.name=name;p.days=Math.max(0,parseInt(pd.value,10)||0);p.store=sh.querySelector('#ps').value;
     p.last=sh.querySelector('#pb').value||null;p.note=sh.querySelector('#po').value.trim();
+    p.img=img;
     p.season=[...sh.querySelectorAll('[data-m][aria-pressed=true]')].map(b=>+b.dataset.m);
     p.loc={};sh.querySelectorAll('[data-loc]').forEach(s=>{if(s.value)p.loc[s.dataset.loc]=s.value});
     if(isNew){p.want=!!(sh.querySelector('#pw')&&sh.querySelector('#pw').checked);p.created=iso(today())}
@@ -384,6 +391,16 @@ function itemSheet(p){
   sh.querySelector('[data-x]').onclick=closeSheet;
 }
 
+function shrink(file){return new Promise((res,rej)=>{
+  const url=URL.createObjectURL(file);const im=new Image();
+  im.onload=()=>{const N=256,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d');
+    const m=Math.min(im.naturalWidth,im.naturalHeight);x.fillStyle='#fff';x.fillRect(0,0,N,N);
+    x.drawImage(im,(im.naturalWidth-m)/2,(im.naturalHeight-m)/2,m,m,0,0,N,N);URL.revokeObjectURL(url);res(c.toDataURL('image/jpeg',0.72))};
+  im.onerror=()=>{URL.revokeObjectURL(url);rej()};im.src=url})}
+function photoSheet(p){
+  const sh=openSheet(`<h2>${esc(p.name)}</h2><img class="big" src="${p.img}" alt="Foto de ${esc(p.name)}">${p.note?`<p class="note">${esc(p.note)}</p>`:''}<div class="btns"><button class="btn ghost" data-x>Cerrar</button></div>`);
+  sh.querySelector('[data-x]').onclick=closeSheet;
+}
 function colorSheet(s){
   const sh=openSheet(`<h2>Color de ${esc(s.name)}</h2><div class="chips">${COLORS.map(c=>`<button class="chip" data-c="${c}" aria-label="Color ${c}" aria-pressed="${c===s.color}"><span class="dot" style="background:${c};width:22px;height:22px"></span></button>`).join('')}</div><div class="btns"><button class="btn ghost" data-x>Cerrar</button></div>`);
   sh.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{closeSheet();updStore(s,{color:b.dataset.c})});
@@ -410,6 +427,7 @@ async function act(el){
     case 'tick':p&&tick(p);break;
     case 'item':p&&itemSheet(p);break;
     case 'edit':p&&productSheet(p);break;
+    case 'photo':if(p&&okImg(p.img))photoSheet(p);break;
     case 'wake':if(p){const st=status(p);if(st.sleep){upd(p,{want:true,snooze:null});toast(p.name+' añadido a la lista')}else{upd(p,{snooze:null});toast(p.name+' despierto')}}break;
     case 'want':p&&upd(p,{want:true});toast('Añadido a la lista');break;
     case 'newprod':productSheet(null,{name:el.dataset.name||''});break;
