@@ -76,7 +76,7 @@ async function joinHogar(u,hid,code){
 async function enter(u){
   me=u;
   const params=new URLSearchParams(location.search);const inv=params.get('unir');
-  let hid=localStorage.getItem('compras-hogar-'+u.uid);
+  let hid=null;try{hid=localStorage.getItem('compras-hogar-'+u.uid)}catch(e){}
   try{
     if(inv&&inv.includes('.')){
       const [ih,ic]=inv.split('.');
@@ -93,7 +93,7 @@ async function enter(u){
     if(!hid){showLogin('No se pudo abrir tu lista. Comprueba la conexión e inténtalo de nuevo.');return}
     if(inv)toast('El enlace para unirte no es válido o ha caducado');
   }
-  localStorage.setItem('compras-hogar-'+u.uid,hid);
+  try{localStorage.setItem('compras-hogar-'+u.uid,hid)}catch(e){}
   H=hid;$('#login').hidden=true;S.mode='loading';startDb();render();
 }
 function showLogin(msg){$('#login').hidden=false;$('#loginmsg').textContent=msg||''}
@@ -112,6 +112,15 @@ function dueOf(p){return p.days>0&&p.last?add(parse(p.last),+p.days):null}
 function status(p){
   const shop=shopDate(),hz=add(shop,7),t=today();
   if(p.gotFor===iso(shop))return{in:true,got:true,why:'Comprado'};
+  const se=season(p),m=shop.getMonth()+1;
+  if(se&&!se.includes(m)){
+    if(p.want)return{in:true,why:'Añadido a mano',kind:''};
+    let b=m;for(let i=0;i<12;i++){b=b%12+1;if(se.includes(b))break}
+    return{in:false,sleep:true,back:b,why:'Fuera de temporada, vuelve en '+MN[b-1]};
+  }
+  let seasonStart=false;
+  if(se&&p.last){let k=0,mm=m;while(k<11&&se.includes((mm+10)%12+1)){mm=(mm+10)%12+1;k++}
+    const st0=new Date(shop.getFullYear(),shop.getMonth()-k,1);seasonStart=parse(p.last)<st0}
   const due=dueOf(p);let eff=due;
   const sn=p.snooze?parse(p.snooze):null;
   const snoozed=sn&&(!eff||sn>eff);
@@ -121,6 +130,7 @@ function status(p){
   if(eff<hz){
     if(snoozed)return{in:true,why:'Pospuesto, vuelve esta semana',kind:''};
     const d=diff(due,t);
+    if(seasonStart&&d<0)return{in:true,why:'Vuelve de temporada',kind:'season'};
     if(d<0)return{in:true,why:'Se acabó hace '+(-d)+(d===-1?' día':' días'),kind:'late'};
     if(d===0)return{in:true,why:'Se acaba hoy',kind:'late'};
     if(due<=shop)return{in:true,why:'Se acaba el '+fmt(due),kind:''};
@@ -129,6 +139,8 @@ function status(p){
   if(eff<add(hz,7))return{in:false,next:true,eff,snoozed,why:(snoozed?'Pospuesto hasta el ':'Se acabaría el ')+fmt(eff)};
   return{in:false,eff,snoozed};
 }
+function season(p){const a=Array.isArray(p.season)?p.season.filter(x=>x>=1&&x<=12):[];return a.length&&a.length<12?a:null}
+const MN=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const storeList=()=>Object.values(S.stores).sort((a,b)=>(a.order||0)-(b.order||0)||String(a.name).localeCompare(b.name));
 const storeOf=p=>S.stores[p.store]?p.store:'none';
 function place(p,sid){
@@ -181,7 +193,7 @@ function rowHtml(p,st,sid){
   const where=pl.ci===999?'':(pl.shelf?pl.cat+' › '+pl.shelf:pl.cat);
   return `<div class="row ${st.got?'got':''} ${st.kind||''}">
     <button class="tick" data-act="tick" data-id="${esc(p.id)}" aria-label="${st.got?'Desmarcar':'Marcar comprado'} ${esc(p.name)}"><span>${st.got?'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>':''}</span></button>
-    <button class="main" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}${st.kind==='early'?'<span class="pill">adelantado</span>':''}</b><small><span class="why">${esc(st.why)}</span>${where?' · '+esc(where):''}${p.note?' · '+esc(p.note):''}</small></button>
+    <button class="main" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}${st.kind==='early'?'<span class="pill">adelantado</span>':st.kind==='season'?'<span class="pill">temporada</span>':''}</b><small><span class="why">${esc(st.why)}</span>${where?' · '+esc(where):''}${p.note?' · '+esc(p.note):''}</small></button>
   </div>`;
 }
 
@@ -212,7 +224,7 @@ function renderList(){
   if(closed){
     h+=`<div class="closedbar"><span>Lista finalizada: solo ves lo que hay que comprar.</span><button class="mini" data-act="reopen">Reabrir</button></div>`;
   }else{
-    const rest=rows.filter(x=>!x[1].in&&(S.filter==='all'||storeOf(x[0])===S.filter));
+    const rest=rows.filter(x=>!x[1].in&&!x[1].sleep&&(S.filter==='all'||storeOf(x[0])===S.filter));
     rest.sort((a,b)=>{const na=a[1].next?0:1,nb=b[1].next?0:1;return na-nb||String(a[0].name).localeCompare(b[0].name)});
     if(inl.length)h+=`<div class="btns"><button class="btn" style="flex:1" data-act="close">Finalizar lista</button></div>`;
     if(rest.length){
@@ -232,7 +244,11 @@ function renderProds(){
   if(!Object.keys(S.products).length){$('#prodBody').innerHTML='<div class="empty">Sin productos todavía.</div>';return}
   if(!list.length){$('#prodBody').innerHTML=`<div class="empty">No hay ningún «${esc($('#pq').value)}».<div class="btns" style="justify-content:center"><button class="btn" data-act="newprod" data-name="${esc($('#pq').value)}">Crear producto</button></div></div>`;return}
   const t=today();
-  $('#prodBody').innerHTML=list.map(p=>{
+  const isSleep=p=>{const st=status(p);return !st.in&&(st.sleep||(st.snoozed&&st.eff>=add(shopDate(),7)))};
+  const awake=list.filter(p=>!isSleep(p)),asleep=list.filter(isSleep);
+  const sleepHtml=asleep.length?`<div class="divider"><span>Dormidos · ${asleep.length}</span></div><p class="note">Fuera de temporada o pospuestos. No salen en la lista hasta que les toque.</p>`+asleep.map(p=>{const st=status(p);const s=S.stores[storeOf(p)];
+    return `<div class="row other"><button class="main" style="padding-left:14px" data-act="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(st.sleep?st.why:'Pospuesto hasta el '+fmt(st.eff))}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="mini" data-act="wake" data-id="${esc(p.id)}">Despertar</button></div></div>`}).join(''):'';
+  $('#prodBody').innerHTML=awake.map(p=>{
     const st=status(p),s=S.stores[storeOf(p)],pl=place(p,storeOf(p));
     let info;
     if(st.in)info=st.got?'Comprado esta semana':'En la lista';
@@ -242,7 +258,7 @@ function renderProds(){
     const loc=pl.ci===999?'':' · '+(pl.shelf||pl.cat);
     return `<div class="row"><button class="main" style="padding-left:14px" data-act="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${s?`<span class="dot" style="background:${esc(s.color)}"></span> ${esc(s.name)}`:'Sin súper'}${esc(loc)} · ${esc(info)}</small></button>
       <div class="side"><button class="step" data-act="dminus" data-id="${esc(p.id)}" aria-label="Menos días">−</button><button class="days" data-act="edit" data-id="${esc(p.id)}">${+p.days?esc(p.days)+' d':'—'}</button><button class="step" data-act="dplus" data-id="${esc(p.id)}" aria-label="Más días">+</button></div></div>`;
-  }).join('');
+  }).join('')+sleepHtml;
 }
 
 function renderSuper(){
@@ -303,6 +319,7 @@ function productSheet(p,preset){
     <div class="field"><label for="pn">Nombre</label><input id="pn" value="${esc(p.name)}" required ${isNew?'autofocus':''}></div>
     <div class="field"><span class="lbl">¿Cuánto te dura?</span><div class="daysbox"><button type="button" class="step" data-d="-1" aria-label="Menos">−</button><input id="pd" type="number" inputmode="numeric" min="0" value="${esc(p.days||0)}" aria-label="Días"><button type="button" class="step" data-d="1" aria-label="Más">+</button><span>días</span></div>
       <div class="chips">${[3,7,14,21,30,60,90].map(d=>`<button type="button" class="chip" data-pre="${d}">${d<30?d+' días':d===30?'1 mes':(d/30)+' meses'}</button>`).join('')}<button type="button" class="chip" data-pre="0">Solo a mano</button></div></div>
+    <div class="field"><span class="lbl">Temporada</span><p class="note" style="margin:0 0 4px">Marca los meses en que lo compras. Sin marcar = todo el año.</p><div class="months">${'EFMAMJJASOND'.split('').map((l,i)=>`<button type="button" class="chip mon" data-m="${i+1}" aria-pressed="${(p.season||[]).includes(i+1)}" aria-label="${MN[i]}">${l}</button>`).join('')}</div></div>
     <div class="field"><label for="ps">Súper donde lo compras</label><select id="ps">${storeOptions(p.store,true)}</select></div>
     ${ss.map(s=>`<div class="field" data-locf="${esc(s.id)}"><label for="pl-${esc(s.id)}">Ubicación en ${esc(s.name)}</label><select id="pl-${esc(s.id)}" data-loc="${esc(s.id)}">${locOptions(s,(p.loc||{})[s.id])}</select></div>`).join('')}
     <div class="field"><label for="pb">Última vez que lo compraste</label><input id="pb" type="date" value="${esc(p.last||'')}"></div>
@@ -314,6 +331,7 @@ function productSheet(p,preset){
   sh.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{pd.value=b.dataset.pre});
   const showLoc=()=>{const v=sh.querySelector('#ps').value;sh.querySelectorAll('[data-locf]').forEach(f=>{f.style.order='';f.querySelector('label').textContent='Ubicación en '+(S.stores[f.dataset.locf]||{}).name+(f.dataset.locf===v?' (habitual)':'')})};
   sh.querySelector('#ps').onchange=showLoc;showLoc();
+  sh.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true')));
   sh.querySelector('[data-x]').onclick=closeSheet;
   const del=sh.querySelector('[data-del]');
   if(del)del.onclick=async()=>{if(await askConfirm('Eliminar «'+p.name+'»','Se quitará del inventario y de la lista.'))remove('products',p.id)};
@@ -322,6 +340,7 @@ function productSheet(p,preset){
     const name=sh.querySelector('#pn').value.trim();if(!name)return;
     p.name=name;p.days=Math.max(0,parseInt(pd.value,10)||0);p.store=sh.querySelector('#ps').value;
     p.last=sh.querySelector('#pb').value||null;p.note=sh.querySelector('#po').value.trim();
+    p.season=[...sh.querySelectorAll('[data-m][aria-pressed=true]')].map(b=>+b.dataset.m);
     p.loc={};sh.querySelectorAll('[data-loc]').forEach(s=>{if(s.value)p.loc[s.dataset.loc]=s.value});
     if(isNew){p.want=!!(sh.querySelector('#pw')&&sh.querySelector('#pw').checked);p.created=iso(today())}
     else if(S.products[p.id]&&S.products[p.id].last!==p.last)p.snooze=null;
@@ -334,7 +353,8 @@ function itemSheet(p){
   const opts=[1,2,3,4];
   const sh=openSheet(`<h2>${esc(p.name)}</h2><p class="note">${esc(st.why||'')}${p.note?' · '+esc(p.note):''}</p>
     <div class="field"><span class="lbl">¿No lo necesitas? Posponer</span>
-      <div class="chips">${opts.map(w=>`<button class="chip ${w===sug?'sug':''}" data-w="${w}">${w===4?'1 mes':w+(w===1?' semana':' semanas')}${w===sug?' · sugerido':''}</button>`).join('')}</div>
+      <div class="chips">${opts.map(w=>`<button class="chip ${w===sug?'sug':''}" data-w="${w}">${w===4?'1 mes':w+(w===1?' semana':' semanas')}${w===sug?' · sugerido':''}</button>`).join('')}<button class="chip" data-w="0">Hasta…</button></div>
+      <div class="field" id="untilf" hidden><label for="until">Hasta el día</label><input type="date" id="until" min="${iso(add(today(),1))}" value="${iso(add(shop,56))}"></div>
       <p class="note" id="snt"></p>
       ${+p.days?`<label class="check"><input type="checkbox" id="lng"> <span id="lngt"></span></label>`:''}
       <div class="btns"><button class="btn" data-snooze>Posponer</button></div></div>
@@ -342,18 +362,21 @@ function itemSheet(p){
     <div class="btns">${p.want?'<button class="btn ghost" data-unwant>Quitar de la lista</button>':''}<button class="btn ghost" data-edit>Editar producto</button><button class="btn ghost" data-x>Cerrar</button></div>`);
   let w=sug;
   const due=dueOf(p);
+  const target=()=>{if(w)return add(shop,7*w);const v=sh.querySelector('#until').value;return v?parse(v):add(shop,7)};
   const upd2=()=>{
     sh.querySelectorAll('[data-w]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.w===w)));
-    const tgt=add(shop,7*w);
-    sh.querySelector('#snt').textContent='Volverá a salir en la lista del '+fmt(tgt)+'.';
+    sh.querySelector('#untilf').hidden=w!==0;
+    const tgt=target();
+    const sd=S.config.shopDay==null?6:+S.config.shopDay;const ld=add(tgt,-((tgt.getDay()-sd+7)%7));sh.querySelector('#snt').textContent='Volverá a salir en la lista de la compra del '+fmt(ld)+'.';
     const l=sh.querySelector('#lngt');
     if(l){const nd=due?Math.max(+p.days,+p.days+diff(tgt,due)):+p.days+7*w;l.textContent='Me dura más de lo que pensaba: subir la duración de '+p.days+' a '+nd+' días';l.dataset.nd=nd}
   };
   sh.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{w=+b.dataset.w;upd2()});upd2();
+  sh.querySelector('#until').onchange=upd2;
   sh.querySelector('[data-snooze]').onclick=()=>{
-    const ch={snooze:iso(add(shop,7*w)),want:false};
+    const tg=target();const ch={snooze:iso(tg),want:false};
     const l=sh.querySelector('#lng');if(l&&l.checked)ch.days=+sh.querySelector('#lngt').dataset.nd;
-    closeSheet();upd(p,ch);toast('Pospuesto hasta el '+fmt(add(shop,7*w)));
+    closeSheet();upd(p,ch);toast('Pospuesto hasta el '+fmt(tg));
   };
   sh.querySelector('#is').onchange=e=>{upd(p,{store:e.target.value});const s=S.stores[e.target.value];toast(s?'Desde ahora lo comprarás en '+s.name:'Sin súper asignado')};
   const uw=sh.querySelector('[data-unwant]');if(uw)uw.onclick=()=>{closeSheet();upd(p,{want:false})};
@@ -387,6 +410,7 @@ async function act(el){
     case 'tick':p&&tick(p);break;
     case 'item':p&&itemSheet(p);break;
     case 'edit':p&&productSheet(p);break;
+    case 'wake':if(p){const st=status(p);if(st.sleep){upd(p,{want:true,snooze:null});toast(p.name+' añadido a la lista')}else{upd(p,{snooze:null});toast(p.name+' despierto')}}break;
     case 'want':p&&upd(p,{want:true});toast('Añadido a la lista');break;
     case 'newprod':productSheet(null,{name:el.dataset.name||''});break;
     case 'dminus':case 'dplus':p&&upd(p,{days:stepDays(p.days,a==='dplus'?1:-1)});break;
