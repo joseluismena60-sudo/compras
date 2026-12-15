@@ -265,15 +265,21 @@ function renderProds(){
   const awake=list.filter(p=>!isSleep(p)),asleep=list.filter(isSleep);
   const sleepHtml=asleep.length?`<div class="divider"><span>Dormidos · ${asleep.length}</span></div><p class="note">Fuera de temporada o pospuestos. No salen en la lista hasta que les toque.</p>`+asleep.map(p=>{const st=status(p);const s=S.stores[storeOf(p)];
     return `<div class="row other">${thumb(p)}<button class="main" style="padding-left:14px" data-act="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(st.sleep?st.why:'Pospuesto hasta el '+fmt(st.eff))}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="mini" data-act="wake" data-id="${esc(p.id)}">Despertar</button></div></div>`}).join(''):'';
+  const sOrd=sid=>{const x=S.stores[sid];return x?(x.order||0):1e9};
+  awake.sort((a,b)=>{const sa=storeOf(a),sb=storeOf(b);const pa=place(a,sa),pb=place(b,sb);return sOrd(sa)-sOrd(sb)||String(sa).localeCompare(sb)||pa.ci-pb.ci||String(a.name).localeCompare(b.name)});
+  let lastS=null,lastC=null;
   $('#prodBody').innerHTML=awake.map(p=>{
     const st=status(p),s=S.stores[storeOf(p)],pl=place(p,storeOf(p));
+    let head='';
+    if(storeOf(p)!==lastS){lastS=storeOf(p);lastC=null;head+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Sin súper')}</h2></div>`}
+    if(pl.cat!==lastC){lastC=pl.cat;head+=`<div class="cat">${esc(pl.cat)}</div>`}
     let info;
     if(st.in)info=st.got?'Comprado esta semana':'En la lista';
     else if(st.snoozed)info='Pospuesto hasta el '+fmt(st.eff);
     else if(st.eff){const d=diff(st.eff,t);info='Quedan ~'+d+(d===1?' día':' días')}
     else info=+p.days?'Sin fecha de compra':'Solo cuando lo añadas';
-    const loc=pl.ci===999?'':' · '+(pl.shelf||pl.cat);
-    return `<div class="row">${thumb(p)}<button class="main" style="padding-left:14px" data-act="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${s?`<span class="dot" style="background:${esc(s.color)}"></span> ${esc(s.name)}`:'Sin súper'}${esc(loc)} · ${esc(info)}</small></button>
+    const loc=pl.shelf?' · '+pl.shelf:'';
+    return head+`<div class="row">${thumb(p)}<button class="main" style="padding-left:14px" data-act="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${s?`<span class="dot" style="background:${esc(s.color)}"></span> ${esc(s.name)}`:'Sin súper'}${esc(loc)} · ${esc(info)}</small></button>
       <div class="side"><button class="step" data-act="dminus" data-id="${esc(p.id)}" aria-label="Menos días">−</button><button class="days" data-act="edit" data-id="${esc(p.id)}">${+p.days?esc(p.days)+' d':'—'}</button><button class="step" data-act="dplus" data-id="${esc(p.id)}" aria-label="Más días">+</button></div></div>`;
   }).join('')+sleepHtml;
 }
