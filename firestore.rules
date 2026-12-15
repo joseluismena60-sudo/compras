@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function isMember(h) {
+      return signed() && request.auth.uid in get(/databases/$(database)/documents/hogares/$(h)).data.members;
+    }
+    function isMemberAfter(h) {
+      return signed() && request.auth.uid in getAfter(/databases/$(database)/documents/hogares/$(h)).data.members;
+    }
+    match /usuarios/{uid} {
+      allow read, write: if signed() && request.auth.uid == uid;
+    }
+    match /hogares/{h} {
+      allow read: if signed() && request.auth.uid in resource.data.members;
+      allow create: if signed()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.members == [request.auth.uid];
+      allow update: if signed() && (
+        (request.auth.uid in resource.data.members
+          && request.resource.data.owner == resource.data.owner)
+        || (request.resource.data.joinCode == resource.data.code
+          && request.resource.data.members == resource.data.members.concat([request.auth.uid])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'joinCode', 'names']))
+      );
+      match /{col}/{id} {
+        allow read: if isMember(h);
+        allow write: if isMemberAfter(h);
+      }
+    }
+  }
+}
