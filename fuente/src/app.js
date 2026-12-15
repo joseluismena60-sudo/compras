@@ -48,7 +48,7 @@ function startDb(){
   const timer=setTimeout(()=>{if(S.mode==='loading'){S.mode='slow';render()}},10000);
   const done=()=>{if(got.p&&got.s&&S.mode!=='ready'){S.mode='ready';clearTimeout(timer);render()}};
   const err=e=>{console.error(e);clearTimeout(timer);S.mode='error';render()};
-  const take=(key,flag)=>snap=>{const o={};snap.docs.forEach(d=>{o[d.id]=Object.assign({},d.data(),{id:d.id})});S[key]=o;if(!snap.metadata.fromCache)got[flag]=1;else if(S.mode==='loading'&&snap.size)S.mode='cache';done();render()};
+  const take=(key,flag)=>snap=>{const o={};snap.docs.forEach(d=>{o[d.id]=Object.assign({},d.data(),{id:d.id})});if(key==='products'){if(!firstProducts){const nw=Object.values(o).filter(p=>{const old=S.products[p.id];return isNewFromOther(p)&&(!old||old.addedAt!==p.addedAt)});notifyNew(nw)}firstProducts=false}S[key]=o;if(!snap.metadata.fromCache)got[flag]=1;else if(S.mode==='loading'&&snap.size)S.mode='cache';done();render()};
   unsubs.push(onSnapshot(collection(fs,'hogares',H,'products'),{includeMetadataChanges:true},take('products','p'),err));
   unsubs.push(onSnapshot(collection(fs,'hogares',H,'stores'),{includeMetadataChanges:true},take('stores','s'),err));
   unsubs.push(onSnapshot(doc(fs,'hogares',H),s=>{if(s.exists()){const d=s.data();S.hogar=d;S.config={shopDay:d.shopDay==null?6:d.shopDay};render()}},err));
@@ -125,7 +125,7 @@ function status(p){
   const sn=p.snooze?parse(p.snooze):null;
   const snoozed=sn&&(!eff||sn>eff);
   if(snoozed)eff=sn;
-  if(p.want)return{in:true,why:'Añadido a mano',kind:''};
+  if(p.want)return{in:true,why:p.addedBy&&me&&p.addedBy!==me.uid?'Añadido por '+nameOf(p.addedBy):'Añadido a mano',kind:isNewFromOther(p)?'fresh':''};
   if(!eff)return{in:false};
   if(eff<hz){
     if(snoozed)return{in:true,why:'Pospuesto, vuelve esta semana',kind:''};
@@ -141,6 +141,20 @@ function status(p){
 }
 const okImg=v=>typeof v==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
 const thumb=p=>okImg(p.img)?`<button class="thumbb" data-act="photo" data-id="${esc(p.id)}" aria-label="Ver foto de ${esc(p.name)}"><img src="${p.img}" alt=""></button>`:'';
+const wantCh=()=>({want:true,addedBy:me?me.uid:null,addedAt:Date.now()});
+const nameOf=id=>(S.hogar&&S.hogar.names&&S.hogar.names[id])||'Alguien';
+const isNewFromOther=p=>p.want&&p.addedBy&&me&&p.addedBy!==me.uid&&p.addedAt&&Date.now()-p.addedAt<36e5*24&&p.gotFor!==iso(shopDate());
+let firstProducts=true;
+function notifyNew(list){
+  if(!list.length)return;
+  const who=nameOf(list[0].addedBy);
+  const txt=who+' ha añadido '+(list.length===1?list[0].name:list.length+' productos')+' a la lista';
+  toast(txt);
+  try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}
+  try{if('Notification' in window&&Notification.permission==='granted'&&document.visibilityState!=='visible'){
+    navigator.serviceWorker&&navigator.serviceWorker.ready.then(r=>r.showNotification('Compras',{body:txt,icon:'icon-192.png',tag:'nuevo',renotify:true})).catch(()=>{})}}catch(e){}
+  S.newBanner=txt;
+}
 function season(p){const a=Array.isArray(p.season)?p.season.filter(x=>x>=1&&x<=12):[];return a.length&&a.length<12?a:null}
 const MN=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const storeList=()=>Object.values(S.stores).sort((a,b)=>(a.order||0)-(b.order||0)||String(a.name).localeCompare(b.name));
@@ -195,7 +209,7 @@ function rowHtml(p,st,sid){
   const where=pl.ci===999?'':(pl.shelf?pl.cat+' › '+pl.shelf:pl.cat);
   return `<div class="row ${st.got?'got':''} ${st.kind||''}">
     <button class="tick" data-act="tick" data-id="${esc(p.id)}" aria-label="${st.got?'Desmarcar':'Marcar comprado'} ${esc(p.name)}"><span>${st.got?'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>':''}</span></button>
-    ${thumb(p)}<button class="main" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}${st.kind==='early'?'<span class="pill">adelantado</span>':st.kind==='season'?'<span class="pill">temporada</span>':''}</b><small><span class="why">${esc(st.why)}</span>${where?' · '+esc(where):''}${p.note?' · '+esc(p.note):''}</small></button>
+    ${thumb(p)}<button class="main" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}${st.kind==='early'?'<span class="pill">adelantado</span>':st.kind==='season'?'<span class="pill">temporada</span>':st.kind==='fresh'?'<span class="pill new">nuevo</span>':''}</b><small><span class="why">${esc(st.why)}</span>${where?' · '+esc(where):''}${p.note?' · '+esc(p.note):''}</small></button>
   </div>`;
 }
 
@@ -222,9 +236,9 @@ function renderList(){
   });
   if(!inl.length)h+=`<div class="empty">Nada que comprar${S.filter==='all'?' esta semana':' en este súper'}.</div>`;
   const closed=S.hogar&&S.hogar.closedFor===iso(shopDate());
-  document.querySelector('#v-lista .search').hidden=!!closed;
+  document.querySelector('#v-lista .search').hidden=!!closed&&!S.addOpen;
   if(closed){
-    h+=`<div class="closedbar"><span>Lista finalizada: solo ves lo que hay que comprar.</span><button class="mini" data-act="reopen">Reabrir</button></div>`;
+    h+=`<div class="closedbar"><span>Lista finalizada: solo ves lo que hay que comprar.</span><button class="mini" data-act="addopen">+ Añadir</button><button class="mini" data-act="reopen">Reabrir</button></div>`;
   }else{
     const rest=rows.filter(x=>!x[1].in&&!x[1].sleep&&(S.filter==='all'||storeOf(x[0])===S.filter));
     rest.sort((a,b)=>{const na=a[1].next?0:1,nb=b[1].next?0:1;return na-nb||String(a[0].name).localeCompare(b[0].name)});
@@ -236,6 +250,7 @@ function renderList(){
         h+=`<div class="row other">${thumb(p)}<button class="main" style="padding-left:14px" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(why)}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="addbtn" data-act="want" data-id="${esc(p.id)}" aria-label="Añadir ${esc(p.name)} a la lista">+</button></div></div>`});
     }
   }
+  if(S.newBanner)h=`<div class="newbanner" role="status"><span>${esc(S.newBanner)}</span><button class="mini" data-act="bannerx">Vale</button></div>`+h;
   $('#listBody').innerHTML=h;
 }
 
@@ -287,6 +302,9 @@ function renderCfg(){
   const names=h&&h.names?Object.values(h.names):[];
   $('#members').textContent=names.length>1?'Compartís esta lista: '+names.join(', ')+'.':'De momento solo la usas tú.';
   $('#invlink').value=inviteLink();
+  const np=$('#notifstate');if(np){const ok='Notification' in window;const st=ok?Notification.permission:'unsupported';
+    np.textContent=st==='granted'?'Avisos activados en este móvil.':st==='denied'?'Has bloqueado los avisos. Actívalos en los ajustes del navegador para esta web.':ok?'Te avisará cuando alguien añada algo a la lista.':'Este navegador no permite avisos.';
+    $('#notifbtn').hidden=!(ok&&st==='default')}
 }
 
 /* ---------- hojas ---------- */
@@ -349,7 +367,7 @@ function productSheet(p,preset){
     p.img=img;
     p.season=[...sh.querySelectorAll('[data-m][aria-pressed=true]')].map(b=>+b.dataset.m);
     p.loc={};sh.querySelectorAll('[data-loc]').forEach(s=>{if(s.value)p.loc[s.dataset.loc]=s.value});
-    if(isNew){p.want=!!(sh.querySelector('#pw')&&sh.querySelector('#pw').checked);p.created=iso(today())}
+    if(isNew){p.want=!!(sh.querySelector('#pw')&&sh.querySelector('#pw').checked);if(p.want)Object.assign(p,wantCh());p.created=iso(today())}
     else if(S.products[p.id]&&S.products[p.id].last!==p.last)p.snooze=null;
     closeSheet();save('products',p.id,p);toast(isNew?'Producto creado':'Guardado');
   };
@@ -428,8 +446,11 @@ async function act(el){
     case 'item':p&&itemSheet(p);break;
     case 'edit':p&&productSheet(p);break;
     case 'photo':if(p&&okImg(p.img))photoSheet(p);break;
-    case 'wake':if(p){const st=status(p);if(st.sleep){upd(p,{want:true,snooze:null});toast(p.name+' añadido a la lista')}else{upd(p,{snooze:null});toast(p.name+' despierto')}}break;
-    case 'want':p&&upd(p,{want:true});toast('Añadido a la lista');break;
+    case 'addopen':S.addOpen=true;renderList();$('#addq').focus();break;
+    case 'bannerx':S.newBanner=null;renderList();break;
+    case 'notif':if('Notification' in window){Notification.requestPermission().then(()=>renderCfg())}break;
+    case 'wake':if(p){const st=status(p);if(st.sleep){upd(p,Object.assign(wantCh(),{snooze:null}));toast(p.name+' añadido a la lista')}else{upd(p,{snooze:null});toast(p.name+' despierto')}}break;
+    case 'want':p&&upd(p,wantCh());toast('Añadido a la lista');break;
     case 'newprod':productSheet(null,{name:el.dataset.name||''});break;
     case 'dminus':case 'dplus':p&&upd(p,{days:stepDays(p.days,a==='dplus'?1:-1)});break;
     case 'newstore':{const n=await askText('Nuevo supermercado','','Ej. Mercadona');if(n){const ss=storeList();const nid=uid();save('stores',nid,{id:nid,name:n,color:COLORS[ss.length%COLORS.length],order:ss.length?Math.max(...ss.map(x=>x.order||0))+1:0,cats:[]})}break}
@@ -471,9 +492,9 @@ function renderDrop(){
 addq.addEventListener('input',renderDrop);addq.addEventListener('focus',renderDrop);
 drop.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.add){const p=S.products[b.dataset.add];if(p&&!status(p).in){upd(p,{want:true});toast(p.name+' añadido')}}
+  if(b.dataset.add){const p=S.products[b.dataset.add];if(p&&!status(p).in){upd(p,wantCh());toast(p.name+' añadido')}}
   else productSheet(null,{name:addq.value.trim(),want:true});
-  addq.value='';drop.hidden=true;
+  addq.value='';drop.hidden=true;S.addOpen=false;
 });
 $('#pq').addEventListener('input',renderProds);
 $('#shopday').addEventListener('change',e=>save('config','main',Object.assign(clone(S.config),{shopDay:+e.target.value})));

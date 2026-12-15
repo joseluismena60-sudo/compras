@@ -76,6 +76,9 @@ header .alert{display:inline-block;margin-top:10px;background:var(--acc);color:#
 .thumbb{flex:none;align-self:center;margin-left:8px;width:48px;height:48px;border-radius:10px;overflow:hidden}.row .tick+.thumbb{margin-left:0;margin-right:10px}.thumbb img,.photo img{width:100%;height:100%;object-fit:cover;display:block}
 .photo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.photo img{width:72px;height:72px;border-radius:12px}
 .sheet img.big{width:100%;max-width:360px;aspect-ratio:1;object-fit:cover;border-radius:16px;display:block;margin:12px auto}
+.pill.new{background:var(--warn);color:#fff}
+.row.fresh{border-left:5px solid var(--warn)}
+.newbanner{display:flex;align-items:center;gap:10px;background:var(--warn);color:#fff;border-radius:12px;padding:10px 14px;margin:14px 0;font-weight:600}.newbanner span{flex:1}.newbanner .mini{background:#fff;color:#14201b}
 .row.other{opacity:.85;border-style:dashed}
 .addbtn{width:44px;height:44px;border-radius:50%;background:var(--band);color:#fff;font-size:24px;font-weight:600;line-height:1}
 .closedbar{display:flex;align-items:center;gap:10px;background:var(--chip);border-radius:12px;padding:10px 14px;margin:18px 0;font-size:14px}.closedbar span{flex:1}
@@ -169,6 +172,11 @@ nav.tabs button[aria-current=page] svg{color:var(--band)}
       <p class="note">Envía este enlace a quien quieras que use la misma lista. Al abrirlo y entrar con su cuenta de Google, veréis los mismos productos y lo que marque cada uno.</p>
       <div class="invrow"><input id="invlink" readonly aria-label="Enlace para unirse"></div>
       <div class="btns"><button class="btn small" id="shareinv">Enviar enlace</button><button class="btn small ghost" id="copyinv">Copiar</button><button class="btn small ghost" id="newinv">Crear enlace nuevo</button></div>
+    </div>
+    <div class="scard">
+      <h3>Avisos</h3>
+      <p class="note" id="notifstate"></p>
+      <div class="btns"><button class="btn small" id="notifbtn" data-act="notif" hidden>Activar avisos</button></div>
     </div>
     <div class="scard">
       <h3>Tu cuenta</h3>

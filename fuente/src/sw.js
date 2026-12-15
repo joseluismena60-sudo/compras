@@ -11,3 +11,4 @@ self.addEventListener('fetch',e=>{
     return hit||net;
   }));
 });
+self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.matchAll({type:'window'}).then(cs=>cs.length?cs[0].focus():self.clients.openWindow('./')))});
