@@ -241,13 +241,17 @@ function renderList(){
     h+=`<div class="closedbar"><span>Lista finalizada: solo ves lo que hay que comprar.</span><button class="mini" data-act="addopen">+ Añadir</button><button class="mini" data-act="reopen">Reabrir</button></div>`;
   }else{
     const rest=rows.filter(x=>!x[1].in&&!x[1].sleep&&(S.filter==='all'||storeOf(x[0])===S.filter));
-    rest.sort((a,b)=>{const na=a[1].next?0:1,nb=b[1].next?0:1;return na-nb||String(a[0].name).localeCompare(b[0].name)});
+    const sOrd=sid=>{const x=S.stores[sid];return x?(x.order||0):1e9};
+    rest.sort((a,b)=>{const sa=storeOf(a[0]),sb=storeOf(b[0]);const pa=place(a[0],sa),pb=place(b[0],sb);return sOrd(sa)-sOrd(sb)||String(sa).localeCompare(sb)||pa.ci-pb.ci||pa.si-pb.si||String(a[0].name).localeCompare(b[0].name)});
+    let lastS=null,lastC=null;
     if(inl.length)h+=`<div class="btns"><button class="btn" style="flex:1" data-act="close">Finalizar lista</button></div>`;
     if(rest.length){
       h+=`<div class="divider"><span>Otros productos · ${rest.length}</span></div><p class="note">No tocan esta semana. Toca + para añadirlos.</p>`;
-      rest.forEach(x=>{const p=x[0];const s=S.stores[storeOf(p)];const st=x[1];
+      rest.forEach(x=>{const p=x[0];const s=S.stores[storeOf(p)];const st=x[1];const pl=place(p,storeOf(p));
+        if(storeOf(p)!==lastS){lastS=storeOf(p);lastC=null;h+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Sin súper')}</h2></div>`}
+        if(pl.cat!==lastC){lastC=pl.cat;h+=`<div class="cat">${esc(pl.cat)}</div>`}
         const why=st.next?st.why:st.snoozed?'Pospuesto hasta el '+fmt(st.eff):st.eff?'Le quedan ~'+diff(st.eff,today())+' días':'Solo a mano';
-        h+=`<div class="row other">${thumb(p)}<button class="main" style="padding-left:14px" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(why)}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="addbtn" data-act="want" data-id="${esc(p.id)}" aria-label="Añadir ${esc(p.name)} a la lista">+</button></div></div>`});
+        h+=`<div class="row other">${thumb(p)}<button class="main" style="padding-left:14px" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(why)}${pl.shelf?' · '+esc(pl.shelf):''}</small></button><div class="side"><button class="addbtn" data-act="want" data-id="${esc(p.id)}" aria-label="Añadir ${esc(p.name)} a la lista">+</button></div></div>`});
     }
   }
   if(S.newBanner)h=`<div class="newbanner" role="status"><span>${esc(S.newBanner)}</span><button class="mini" data-act="bannerx">Vale</button></div>`+h;
