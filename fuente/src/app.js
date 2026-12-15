@@ -207,12 +207,20 @@ function renderList(){
     h+='</div>';
   });
   if(!inl.length)h+=`<div class="empty">Nada que comprar${S.filter==='all'?' esta semana':' en este súper'}.</div>`;
-  const nxt=rows.filter(x=>x[1].next&&(S.filter==='all'||storeOf(x[0])===S.filter));
-  if(nxt.length){
-    h+=`<details class="next"><summary>La semana siguiente · ${nxt.length}</summary>`;
-    nxt.sort((a,b)=>a[1].eff-b[1].eff).forEach(x=>{const p=x[0];const s=S.stores[storeOf(p)];
-      h+=`<div class="row"><button class="main" style="padding-left:14px" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(x[1].why)}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="mini" data-act="want" data-id="${esc(p.id)}">Añadir ya</button></div></div>`});
-    h+='</details>';
+  const closed=S.hogar&&S.hogar.closedFor===iso(shopDate());
+  document.querySelector('#v-lista .search').hidden=!!closed;
+  if(closed){
+    h+=`<div class="closedbar"><span>Lista finalizada: solo ves lo que hay que comprar.</span><button class="mini" data-act="reopen">Reabrir</button></div>`;
+  }else{
+    const rest=rows.filter(x=>!x[1].in&&(S.filter==='all'||storeOf(x[0])===S.filter));
+    rest.sort((a,b)=>{const na=a[1].next?0:1,nb=b[1].next?0:1;return na-nb||String(a[0].name).localeCompare(b[0].name)});
+    if(inl.length)h+=`<div class="btns"><button class="btn" style="flex:1" data-act="close">Finalizar lista</button></div>`;
+    if(rest.length){
+      h+=`<div class="divider"><span>Otros productos · ${rest.length}</span></div><p class="note">No tocan esta semana. Toca + para añadirlos.</p>`;
+      rest.forEach(x=>{const p=x[0];const s=S.stores[storeOf(p)];const st=x[1];
+        const why=st.next?st.why:st.snoozed?'Pospuesto hasta el '+fmt(st.eff):st.eff?'Le quedan ~'+diff(st.eff,today())+' días':'Solo a mano';
+        h+=`<div class="row other"><button class="main" style="padding-left:14px" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(why)}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="addbtn" data-act="want" data-id="${esc(p.id)}" aria-label="Añadir ${esc(p.name)} a la lista">+</button></div></div>`});
+    }
   }
   $('#listBody').innerHTML=h;
 }
@@ -373,6 +381,8 @@ async function act(el){
   const a=el.dataset.act,id=el.dataset.id,p=S.products[id],s=S.stores[id];
   const ci=+el.dataset.c,si=+el.dataset.s;
   switch(a){
+    case 'close':updateDoc(doc(fs,'hogares',H),{closedFor:iso(shopDate())}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:iso(shopDate())});render();window.scrollTo(0,0);toast('Lista finalizada');break;
+    case 'reopen':updateDoc(doc(fs,'hogares',H),{closedFor:null}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:null});render();break;
     case 'filter':S.filter=id;renderChips();renderList();break;
     case 'tick':p&&tick(p);break;
     case 'item':p&&itemSheet(p);break;
