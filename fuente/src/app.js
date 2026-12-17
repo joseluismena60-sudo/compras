@@ -157,6 +157,8 @@ function notifyNew(list){
 }
 function heads(pl,st){let h='';if(pl.cat!==st.c){st.c=pl.cat;st.sh=null;h+=`<div class="cat">${esc(pl.cat)}</div>`}
   if(pl.shelf&&pl.shelf!==st.sh){st.sh=pl.shelf;h+=`<div class="subcat">${esc(pl.shelf)}</div>`}else if(!pl.shelf&&st.sh){st.sh=null;h+=`<div class="subcat">${esc(pl.cat)} (general)</div>`}return h}
+const key=n=>norm(n).replace(/[^a-z0-9ñ ]/g,' ').split(/\s+/).filter(Boolean).map(w=>w.length>3?w.replace(/(es|s)$/,''):w).join(' ');
+const dupOf=(name,exceptId)=>{const k=key(name);return k?Object.values(S.products).find(p=>p.id!==exceptId&&key(p.name)===k):null};
 function season(p){const a=Array.isArray(p.season)?p.season.filter(x=>x>=1&&x<=12):[];return a.length&&a.length<12?a:null}
 const MN=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const storeList=()=>Object.values(S.stores).sort((a,b)=>(a.order||0)-(b.order||0)||String(a.name).localeCompare(b.name));
@@ -273,12 +275,15 @@ function renderProds(){
   const t=today();
   const isSleep=p=>{const st=status(p);return !st.in&&(st.sleep||(st.snoozed&&st.eff>=add(shopDate(),7)))};
   const awake=list.filter(p=>!isSleep(p)),asleep=list.filter(isSleep);
+  const groupsD={};Object.values(S.products).forEach(p=>{const k=key(p.name);(groupsD[k]=groupsD[k]||[]).push(p)});
+  const dups=Object.values(groupsD).filter(g=>g.length>1);
+  const dupHtml=dups.length&&!q?`<div class="banner"><b>Productos repetidos:</b> ${dups.map(g=>esc(g.map(p=>p.name).join(' / '))).join(' · ')}. Elimina el que sobre desde su ficha.</div>`:'';
   const sleepHtml=asleep.length?`<div class="divider"><span>Dormidos · ${asleep.length}</span></div><p class="note">Fuera de temporada o pospuestos. No salen en la lista hasta que les toque.</p>`+asleep.map(p=>{const st=status(p);const s=S.stores[storeOf(p)];
     return `<div class="row other">${thumb(p)}<button class="main" style="padding-left:14px" data-act="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(st.sleep?st.why:'Pospuesto hasta el '+fmt(st.eff))}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="mini" data-act="wake" data-id="${esc(p.id)}">Despertar</button></div></div>`}).join(''):'';
   const sOrd=sid=>{const x=S.stores[sid];return x?(x.order||0):1e9};
   awake.sort((a,b)=>{const sa=storeOf(a),sb=storeOf(b);const pa=place(a,sa),pb=place(b,sb);return sOrd(sa)-sOrd(sb)||String(sa).localeCompare(sb)||pa.ci-pb.ci||pa.si-pb.si||String(a.name).localeCompare(b.name)});
   let lastS=null,lastC=null;
-  $('#prodBody').innerHTML=awake.map(p=>{
+  $('#prodBody').innerHTML=dupHtml+awake.map(p=>{
     const st=status(p),s=S.stores[storeOf(p)],pl=place(p,storeOf(p));
     let head='';
     if(storeOf(p)!==lastS){lastS=storeOf(p);lastC={};head+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Sin súper')}</h2></div>`}
@@ -377,7 +382,18 @@ function productSheet(p,preset){
   if(del)del.onclick=async()=>{if(await askConfirm('Eliminar «'+p.name+'»','Se quitará del inventario y de la lista.'))remove('products',p.id)};
   sh.querySelector('form').onsubmit=e=>{
     e.preventDefault();
-    const name=sh.querySelector('#pn').value.trim();if(!name)return;
+    const name=sh.querySelector('#pn').value.trim().replace(/\s+/g,' ');if(!name)return;
+    const dup=dupOf(name,p.id);
+    if(dup){
+      const wantIt=isNew&&sh.querySelector('#pw')&&sh.querySelector('#pw').checked;
+      const ds=S.stores[storeOf(dup)];
+      const d2=openSheet(`<h2>Ya tienes «${esc(dup.name)}»</h2><p class="note">${ds?'En '+esc(ds.name)+'. ':''}No se puede crear otro producto con el mismo nombre para que no se dupliquen.</p>
+        <div class="btns">${isNew&&!status(dup).in?'<button class="btn" data-dw>Añadir el que ya tengo a la lista</button>':''}<button class="btn ghost" data-de>Abrir el que ya tengo</button><button class="btn ghost" data-dx>Volver</button></div>`);
+      const dw=d2.querySelector('[data-dw]');if(dw)dw.onclick=()=>{closeSheet();upd(dup,wantCh());toast(dup.name+' añadido a la lista')};
+      d2.querySelector('[data-de]').onclick=()=>productSheet(S.products[dup.id]);
+      d2.querySelector('[data-dx]').onclick=()=>productSheet(isNew?null:S.products[p.id],isNew?{name,want:wantIt}:undefined);
+      return;
+    }
     p.name=name;p.days=Math.max(0,parseInt(pd.value,10)||0);p.store=sh.querySelector('#ps').value;
     p.last=sh.querySelector('#pb').value||null;p.note=sh.querySelector('#po').value.trim();
     p.img=img;
@@ -620,7 +636,7 @@ function renderDrop(){
   const raw=addq.value.trim(),q=norm(raw);
   if(!q){drop.hidden=true;return}
   const m=Object.values(S.products).filter(p=>norm(p.name).includes(q)).slice(0,6);
-  drop.innerHTML=m.map(p=>{const st=status(p);const s=S.stores[storeOf(p)];return `<button data-add="${esc(p.id)}"><span>${esc(p.name)}</span><small>${st.in?'ya en la lista':(s?esc(s.name):'')}</small></button>`}).join('')+`<button data-create="1"><span>Crear «${esc(raw)}»</span></button>`;
+  drop.innerHTML=m.map(p=>{const st=status(p);const s=S.stores[storeOf(p)];return `<button data-add="${esc(p.id)}"><span>${esc(p.name)}</span><small>${st.in?'ya en la lista':(s?esc(s.name):'')}</small></button>`}).join('')+(dupOf(raw)?'':`<button data-create="1"><span>Crear «${esc(raw)}»</span></button>`);
   drop.hidden=false;
 }
 addq.addEventListener('input',renderDrop);addq.addEventListener('focus',renderDrop);
