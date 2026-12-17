@@ -229,7 +229,7 @@ function renderList(){
     const s=S.stores[sid];
     g.sort((a,b)=>{const pa=place(a[0],sid),pb=place(b[0],sid);return pa.ci-pb.ci||pa.si-pb.si||String(a[0].name).localeCompare(b[0].name)});
     const left=g.filter(x=>!x[1].got).length;
-    h+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Sin súper')}<small>${left?left+' por coger':'todo cogido'}</small></h2>`;
+    h+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Sin súper')}<small>${left?left+' por coger':'todo cogido'}</small>${s?`<button class="mini mapb" data-act="map" data-id="${esc(s.id)}">Mapa</button>`:''}</h2>`;
     let lastCat=null;
     g.forEach(x=>{const pl=place(x[0],sid);if(pl.cat!==lastCat){h+=`<div class="cat">${esc(pl.cat)}</div>`;lastCat=pl.cat}h+=rowHtml(x[0],x[1],sid)});
     h+='</div>';
@@ -295,7 +295,7 @@ function renderSuper(){
   $('#superBody').innerHTML=ss.map((s,i)=>{
     const cats=s.cats||[];const n=Object.values(S.products).filter(p=>p.store===s.id).length;
     return `<div class="scard"><h3><span class="dot" style="background:${esc(s.color)}"></span>${esc(s.name)} <span class="note" style="font:400 14px Inter">${n} productos por defecto</span></h3>
-      <div class="tools"><button class="mini" data-act="srename" data-id="${esc(s.id)}">Renombrar</button><button class="mini" data-act="scolor" data-id="${esc(s.id)}">Color</button>${i?`<button class="mini" data-act="sup" data-id="${esc(s.id)}" aria-label="Subir">↑</button>`:''}${i<ss.length-1?`<button class="mini" data-act="sdown" data-id="${esc(s.id)}" aria-label="Bajar">↓</button>`:''}<button class="mini" data-act="sdel" data-id="${esc(s.id)}">Eliminar</button></div>
+      <div class="tools"><button class="mini" data-act="srename" data-id="${esc(s.id)}">Renombrar</button><button class="mini" data-act="scolor" data-id="${esc(s.id)}">Color</button><button class="mini" data-act="mapedit" data-id="${esc(s.id)}">Mapa</button>${i?`<button class="mini" data-act="sup" data-id="${esc(s.id)}" aria-label="Subir">↑</button>`:''}${i<ss.length-1?`<button class="mini" data-act="sdown" data-id="${esc(s.id)}" aria-label="Bajar">↓</button>`:''}<button class="mini" data-act="sdel" data-id="${esc(s.id)}">Eliminar</button></div>
       ${cats.map((c,ci)=>`<div class="catrow"><div class="ch"><b>${esc(c.name)}</b>
         ${ci?`<button class="mini" data-act="cup" data-id="${esc(s.id)}" data-c="${ci}" aria-label="Subir categoría">↑</button>`:''}${ci<cats.length-1?`<button class="mini" data-act="cdown" data-id="${esc(s.id)}" data-c="${ci}" aria-label="Bajar categoría">↓</button>`:''}
         <button class="mini" data-act="crename" data-id="${esc(s.id)}" data-c="${ci}">Renombrar</button><button class="mini" data-act="cdel" data-id="${esc(s.id)}" data-c="${ci}" aria-label="Eliminar categoría">✕</button></div>
@@ -394,7 +394,7 @@ function itemSheet(p){
       ${+p.days?`<label class="check"><input type="checkbox" id="lng"> <span id="lngt"></span></label>`:''}
       <div class="btns"><button class="btn" data-snooze>Posponer</button></div></div>
     <div class="field"><label for="is">Lo compro en</label><select id="is">${storeOptions(p.store,true)}</select></div>
-    <div class="btns">${p.want?'<button class="btn ghost" data-unwant>Quitar de la lista</button>':''}<button class="btn ghost" data-edit>Editar producto</button><button class="btn ghost" data-x>Cerrar</button></div>`);
+    <div class="btns">${p.want?'<button class="btn ghost" data-unwant>Quitar de la lista</button>':''}${S.stores[storeOf(p)]&&blockFor(p,storeOf(p))?'<button class="btn ghost" data-map>Ver en el mapa</button>':''}<button class="btn ghost" data-edit>Editar producto</button><button class="btn ghost" data-x>Cerrar</button></div>`);
   let w=sug;
   const due=dueOf(p);
   const target=()=>{if(w)return add(shop,7*w);const v=sh.querySelector('#until').value;return v?parse(v):add(shop,7)};
@@ -416,6 +416,7 @@ function itemSheet(p){
   sh.querySelector('#is').onchange=e=>{upd(p,{store:e.target.value});const s=S.stores[e.target.value];toast(s?'Desde ahora lo comprarás en '+s.name:'Sin súper asignado')};
   const uw=sh.querySelector('[data-unwant]');if(uw)uw.onclick=()=>{closeSheet();upd(p,{want:false})};
   sh.querySelector('[data-edit]').onclick=()=>productSheet(S.products[p.id]);
+  const mb=sh.querySelector('[data-map]');if(mb)mb.onclick=()=>mapSheet(storeOf(p),{find:p.id});
   sh.querySelector('[data-x]').onclick=closeSheet;
 }
 
@@ -428,6 +429,100 @@ function shrink(file){return new Promise((res,rej)=>{
 function photoSheet(p){
   const sh=openSheet(`<h2>${esc(p.name)}</h2><img class="big" src="${p.img}" alt="Foto de ${esc(p.name)}">${p.note?`<p class="note">${esc(p.note)}</p>`:''}<div class="btns"><button class="btn ghost" data-x>Cerrar</button></div>`);
   sh.querySelector('[data-x]').onclick=closeSheet;
+}
+/* ---------- minimapa ---------- */
+function zones(s){const z=[];(s.cats||[]).forEach(c=>{z.push({id:c.id,name:c.name,cat:c.name,isCat:true});(c.shelves||[]).forEach(x=>z.push({id:x.id,name:x.name,cat:c.name,catId:c.id}))});return z}
+function mapOf(s){const m=s.map||{};return{cols:m.cols||8,rows:m.rows||10,blocks:m.blocks||{}}}
+function blockFor(p,sid){
+  const s=S.stores[sid];if(!s)return null;const m=mapOf(s),l=p.loc&&p.loc[sid];if(!l)return null;
+  if(m.blocks[l])return l;
+  const z=zones(s).find(z=>z.id===l);return z&&z.catId&&m.blocks[z.catId]?z.catId:null;
+}
+function mapSheet(sid,o){
+  o=o||{};const s0=S.stores[sid];if(!s0)return;
+  let edit=!!o.edit,sel=null,hl=o.find?blockFor(S.products[o.find],sid):null,pick=edit?null:hl,corner=null,draft=null,q='';
+  const sh=openSheet(`<div class="maphead"><h2></h2><button class="mini" data-x aria-label="Cerrar">✕</button></div><div id="mapctl"></div><div class="mapwrap"><div class="map" id="map"></div></div><div id="mapinfo"></div>`);
+  sh.classList.add('wide');
+  const save2=m=>{draft=m;updStore(S.stores[sid],{map:m})};
+  const draw=()=>{
+    const s=S.stores[sid];if(!s){closeSheet();return}
+    const m=draft||mapOf(s),zs=zones(s),zn=id=>id==='_door'?{name:'Entrada'}:zs.find(z=>z.id===id);
+    sh.querySelector('h2').textContent=(edit?'Dibujar mapa · ':'Mapa · ')+s.name;
+    // items from this week's list in this store
+    const items=Object.values(S.products).filter(p=>storeOf(p)===sid&&status(p).in);
+    const cnt={};items.forEach(p=>{const b=blockFor(p,sid);if(b&&!status(p).got)cnt[b]=(cnt[b]||0)+1});
+    const found=q?Object.values(S.products).filter(p=>norm(p.name).includes(norm(q))&&blockFor(p,sid)).map(p=>blockFor(p,sid)):[];
+    let ctl='';
+    if(edit){
+      const opts=zs.filter(z=>!m.blocks[z.id]||z.id===sel);
+      ctl=`<p class="note">1. Elige la zona. 2. Toca la esquina de arriba a la izquierda y luego la de abajo a la derecha. Toca una zona ya dibujada para editarla.</p>
+       <div class="field"><select id="zsel" aria-label="Zona a colocar"><option value="">Elige qué colocar…</option>${!m.blocks._door||sel==='_door'?`<option value="_door" ${sel==='_door'?'selected':''}>Entrada</option>`:''}${opts.map(z=>`<option value="${esc(z.id)}" ${z.id===sel?'selected':''}>${esc(z.isCat?z.name:z.cat+' › '+z.name)}</option>`).join('')}</select></div>
+       <p class="note" id="mstep">${sel?(corner?'Ahora toca la esquina de abajo a la derecha.':'Toca la esquina de arriba a la izquierda.'):''}</p>
+       <div class="btns" style="margin-top:0">${sel&&m.blocks[sel]?'<button class="btn small danger" data-mdel>Quitar del mapa</button>':''}<span class="note" style="align-self:center">Tamaño</span><button class="mini" data-gs="c-">− ancho</button><button class="mini" data-gs="c+">+ ancho</button><button class="mini" data-gs="r-">− largo</button><button class="mini" data-gs="r+">+ largo</button><button class="btn small" data-done>Listo</button></div>`;
+    }else{
+      ctl=`<div class="search"><input id="mq" type="search" placeholder="¿Dónde está…?" value="${esc(q)}" autocomplete="off" aria-label="Buscar producto en el mapa"></div>`;
+    }
+    const c=sh.querySelector('#mapctl');
+    if(edit||!c.querySelector('#mq'))c.innerHTML=ctl;
+    const map=sh.querySelector('#map');
+    map.style.gridTemplateColumns=`repeat(${m.cols},minmax(0,1fr))`;map.style.gridTemplateRows=`repeat(${m.rows},minmax(28px,1fr))`;
+    map.style.aspectRatio=m.cols+'/'+(m.rows*1.1);
+    let g='';
+    if(edit)for(let y=1;y<=m.rows;y++)for(let x=1;x<=m.cols;x++)g+=`<button class="cell ${corner&&corner.x===x&&corner.y===y?'on':''}" data-cx="${x}" data-cy="${y}" style="grid-column:${x};grid-row:${y}" aria-label="Casilla ${x},${y}"></button>`;
+    Object.entries(m.blocks).forEach(([id,b])=>{
+      const z=zn(id);if(!z)return;
+      const n=cnt[id]||0,isF=found.includes(id),isH=id===hl||id===pick;
+      g+=`<button class="blk ${id==='_door'?'door':''} ${n?'has':''} ${isF||isH?'hl':''} ${edit&&id===sel?'sel':''}" data-blk="${esc(id)}" style="grid-column:${b.x}/span ${b.w};grid-row:${b.y}/span ${b.h}"><span>${esc(z.name)}</span>${n&&!edit?`<b>${n}</b>`:''}</button>`;
+    });
+    map.innerHTML=g;
+    // info
+    let inf='';
+    if(!edit){
+      const placed=Object.keys(m.blocks).length;
+      if(!placed)inf=`<div class="empty">Este súper aún no tiene mapa.<div class="btns" style="justify-content:center"><button class="btn" data-medit>Dibujar el mapa</button></div></div>`;
+      else{
+        if(pick&&pick!=='_door'){
+          const z=zn(pick);
+          const here=Object.values(S.products).filter(p=>storeOf(p)===sid&&status(p).in&&blockFor(p,sid)===pick);
+          inf+=`<h3 class="mh">${esc(z?z.name:'')}${z&&!z.isCat?` <span class="note">${esc(z.cat)}</span>`:''}</h3>`;
+          inf+=here.length?here.map(p=>rowHtml(p,status(p),sid)).join(''):'<p class="note">Nada de tu lista en esta zona.</p>';
+        }else if(q){
+          const ps=Object.values(S.products).filter(p=>norm(p.name).includes(norm(q)));
+          inf+=ps.length?ps.slice(0,8).map(p=>{const b=blockFor(p,sid);const z=b&&zn(b);return `<p class="note">${esc(p.name)}: ${z?'<b>'+esc(z.name)+'</b>':'sin colocar en el mapa de este súper'}</p>`}).join(''):'<p class="note">No hay ningún producto así.</p>';
+        }else inf+=`<p class="note">Las zonas en naranja tienen productos de tu lista, con el número de cosas que te faltan por coger. Toca una zona para ver qué hay.</p>`;
+        const lost=items.filter(p=>!blockFor(p,sid)&&!status(p).got).length;
+        if(lost)inf+=`<p class="note">${lost} producto${lost>1?'s':''} de la lista sin zona en el mapa. Asígnales categoría o estante en su ficha.</p>`;
+        inf+=`<div class="btns"><button class="btn small ghost" data-medit>Editar mapa</button></div>`;
+      }
+    }
+    sh.querySelector('#mapinfo').innerHTML=inf;
+    // bind
+    const zs2=sh.querySelector('#zsel');if(zs2)zs2.onchange=e=>{sel=e.target.value||null;corner=null;draw()};
+    sh.querySelectorAll('[data-gs]').forEach(b=>b.onclick=()=>{const mm=clone(m);const k=b.dataset.gs;
+      if(k==='c+')mm.cols=Math.min(16,mm.cols+1);if(k==='c-')mm.cols=Math.max(3,mm.cols-1);if(k==='r+')mm.rows=Math.min(24,mm.rows+1);if(k==='r-')mm.rows=Math.max(3,mm.rows-1);
+      Object.values(mm.blocks).forEach(x=>{x.w=Math.max(1,Math.min(x.w,mm.cols-x.x+1));x.h=Math.max(1,Math.min(x.h,mm.rows-x.y+1));if(x.x>mm.cols)x.x=mm.cols;if(x.y>mm.rows)x.y=mm.rows});
+      save2(mm);draw()});
+    const md=sh.querySelector('[data-mdel]');if(md)md.onclick=()=>{const mm=clone(m);delete mm.blocks[sel];sel=null;save2(mm);draw()};
+    const dn=sh.querySelector('[data-done]');if(dn)dn.onclick=()=>{edit=false;sel=null;corner=null;draw()};
+    sh.querySelectorAll('[data-medit]').forEach(b=>b.onclick=()=>{edit=true;pick=null;draw()});
+    const mq=sh.querySelector('#mq');if(mq)mq.oninput=e=>{q=e.target.value;pick=null;hl=null;draw()};
+  };
+  sh.addEventListener('click',e=>{
+    const cell=e.target.closest('[data-cx]'),blk=e.target.closest('[data-blk]');
+    if(edit&&blk&&!sel){sel=blk.dataset.blk;corner=null;draw();return}
+    if(edit&&(cell||blk)&&sel){
+      const r=(cell||blk).getBoundingClientRect(),map=sh.querySelector('#map').getBoundingClientRect(),m=draft||mapOf(S.stores[sid]);
+      const x=cell?+cell.dataset.cx:Math.min(m.cols,Math.floor((e.clientX-map.left)/map.width*m.cols)+1),y=cell?+cell.dataset.cy:Math.min(m.rows,Math.floor((e.clientY-map.top)/map.height*m.rows)+1);
+      if(!corner){corner={x,y};draw();return}
+      const mm=clone(m);mm.blocks[sel]={x:Math.min(x,corner.x),y:Math.min(y,corner.y),w:Math.abs(x-corner.x)+1,h:Math.abs(y-corner.y)+1};
+      corner=null;sel=null;save2(mm);draw();return;
+    }
+    if(!edit&&blk){pick=blk.dataset.blk===pick?null:blk.dataset.blk;hl=null;draw();return}
+    const t=e.target.closest('[data-act=tick]');if(t){setTimeout(draw,0)}
+  });
+  sh.querySelector('[data-x]').onclick=closeSheet;
+  draw();
+  if(o.find){const b=sh.querySelector('.blk.hl');b&&b.scrollIntoView({block:'center'})}
 }
 function colorSheet(s){
   const sh=openSheet(`<h2>Color de ${esc(s.name)}</h2><div class="chips">${COLORS.map(c=>`<button class="chip" data-c="${c}" aria-label="Color ${c}" aria-pressed="${c===s.color}"><span class="dot" style="background:${c};width:22px;height:22px"></span></button>`).join('')}</div><div class="btns"><button class="btn ghost" data-x>Cerrar</button></div>`);
@@ -459,6 +554,8 @@ async function act(el){
     case 'addopen':S.addOpen=true;renderList();$('#addq').focus();break;
     case 'bannerx':S.newBanner=null;renderList();break;
     case 'notif':if('Notification' in window){Notification.requestPermission().then(()=>renderCfg())}break;
+    case 'map':mapSheet(id);break;
+    case 'mapedit':mapSheet(id,{edit:true});break;
     case 'wake':if(p){const st=status(p);if(st.sleep){upd(p,Object.assign(wantCh(),{snooze:null}));toast(p.name+' añadido a la lista')}else{upd(p,{snooze:null});toast(p.name+' despierto')}}break;
     case 'want':p&&upd(p,wantCh());toast('Añadido a la lista');break;
     case 'newprod':productSheet(null,{name:el.dataset.name||''});break;
