@@ -233,7 +233,9 @@ function renderList(){
     const left=g.filter(x=>!x[1].got).length;
     h+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Sin súper')}<small>${left?left+' por coger':'todo cogido'}</small>${s?`<button class="mini mapb" data-act="map" data-id="${esc(s.id)}">${branches(s).length>1?esc(mapOf(s).name):'Mapa'}</button>`:''}</h2>`;
     let lastCat=null;
-    g.forEach(x=>{const pl=place(x[0],sid);if(pl.cat!==lastCat){h+=`<div class="cat">${esc(pl.cat)}</div>`;lastCat=pl.cat}h+=rowHtml(x[0],x[1],sid)});
+    g.filter(x=>!x[1].got).forEach(x=>{const pl=place(x[0],sid);if(pl.cat!==lastCat){h+=`<div class="cat">${esc(pl.cat)}</div>`;lastCat=pl.cat}h+=rowHtml(x[0],x[1],sid)});
+    const inCart=g.filter(x=>x[1].got);
+    if(inCart.length){h+=`<div class="cat">En el carro · ${inCart.length}</div>`;inCart.forEach(x=>{h+=rowHtml(x[0],x[1],sid)})}
     h+='</div>';
   });
   if(!inl.length)h+=`<div class="empty">Nada que comprar${S.filter==='all'?' esta semana':' en este súper'}.</div>`;
