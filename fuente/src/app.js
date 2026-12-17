@@ -227,9 +227,11 @@ function renderList(){
   order.forEach(sid=>{
     const g=groups[sid];if(!g)return;
     const s=S.stores[sid];
-    g.sort((a,b)=>{const pa=place(a[0],sid),pb=place(b[0],sid);return pa.ci-pb.ci||pa.si-pb.si||String(a[0].name).localeCompare(b[0].name)});
+    const mm=s?mapOf(s):null,useMap=mm&&Object.keys(mm.blocks).length;
+    const mk=p=>{if(!useMap)return 0;const b=blockFor(p,sid);const k=b&&mm.blocks[b];return k?k.y*100+k.x:1e6};
+    g.sort((a,b)=>{const pa=place(a[0],sid),pb=place(b[0],sid);return mk(a[0])-mk(b[0])||pa.ci-pb.ci||pa.si-pb.si||String(a[0].name).localeCompare(b[0].name)});
     const left=g.filter(x=>!x[1].got).length;
-    h+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Sin súper')}<small>${left?left+' por coger':'todo cogido'}</small>${s?`<button class="mini mapb" data-act="map" data-id="${esc(s.id)}">Mapa</button>`:''}</h2>`;
+    h+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Sin súper')}<small>${left?left+' por coger':'todo cogido'}</small>${s?`<button class="mini mapb" data-act="map" data-id="${esc(s.id)}">${branches(s).length>1?esc(mapOf(s).name):'Mapa'}</button>`:''}</h2>`;
     let lastCat=null;
     g.forEach(x=>{const pl=place(x[0],sid);if(pl.cat!==lastCat){h+=`<div class="cat">${esc(pl.cat)}</div>`;lastCat=pl.cat}h+=rowHtml(x[0],x[1],sid)});
     h+='</div>';
@@ -432,7 +434,10 @@ function photoSheet(p){
 }
 /* ---------- minimapa ---------- */
 function zones(s){const z=[];(s.cats||[]).forEach(c=>{z.push({id:c.id,name:c.name,cat:c.name,isCat:true});(c.shelves||[]).forEach(x=>z.push({id:x.id,name:x.name,cat:c.name,catId:c.id}))});return z}
-function mapOf(s){const m=s.map||{};return{cols:m.cols||8,rows:m.rows||10,blocks:m.blocks||{}}}
+function branches(s){if(Array.isArray(s.maps)&&s.maps.length)return s.maps;const m=s.map||{};return[{id:'m1',name:'Principal',cols:m.cols||8,rows:m.rows||10,blocks:m.blocks||{}}]}
+function branchOf(s){const bs=branches(s);return bs.find(b=>b.id===s.activeMap)||bs[0]}
+function mapOf(s){const m=branchOf(s);return{id:m.id,name:m.name,cols:m.cols||8,rows:m.rows||10,blocks:m.blocks||{}}}
+function saveBranch(s,m){const bs=clone(branches(s));const i=bs.findIndex(b=>b.id===m.id);if(i<0)bs.push(m);else bs[i]=m;updStore(s,{maps:bs,activeMap:m.id,map:null})}
 function blockFor(p,sid){
   const s=S.stores[sid];if(!s)return null;const m=mapOf(s),l=p.loc&&p.loc[sid];if(!l)return null;
   if(m.blocks[l])return l;
@@ -441,13 +446,17 @@ function blockFor(p,sid){
 function mapSheet(sid,o){
   o=o||{};const s0=S.stores[sid];if(!s0)return;
   let edit=!!o.edit,sel=null,hl=o.find?blockFor(S.products[o.find],sid):null,pick=edit?null:hl,corner=null,draft=null,q='';
-  const sh=openSheet(`<div class="maphead"><h2></h2><button class="mini" data-x aria-label="Cerrar">✕</button></div><div id="mapctl"></div><div class="mapwrap"><div class="map" id="map"></div></div><div id="mapinfo"></div>`);
+  const sh=openSheet(`<div class="maphead"><h2></h2><button class="mini" data-x aria-label="Cerrar">✕</button></div><div id="brs"></div><div id="mapctl"></div><div class="mapwrap"><div class="map" id="map"></div></div><div id="mapinfo"></div>`);
   sh.classList.add('wide');
-  const save2=m=>{draft=m;updStore(S.stores[sid],{map:m})};
+  const save2=m=>{draft=m;saveBranch(S.stores[sid],m)};
   const draw=()=>{
     const s=S.stores[sid];if(!s){closeSheet();return}
     const m=draft||mapOf(s),zs=zones(s),zn=id=>id==='_door'?{name:'Entrada'}:zs.find(z=>z.id===id);
     sh.querySelector('h2').textContent=(edit?'Dibujar mapa · ':'Mapa · ')+s.name;
+    const bs=branches(s);
+    let bh=`<div class="branches">${bs.map(b=>`<button class="chip" data-br="${esc(b.id)}" aria-pressed="${b.id===m.id}">${esc(b.name)}</button>`).join('')}<button class="chip" data-bradd>+ Otra tienda</button></div>`;
+    if(edit)bh+=`<div class="btns" style="margin-top:4px"><button class="mini" data-brren>Renombrar «${esc(m.name)}»</button>${bs.length>1?'<button class="mini" data-brdel>Eliminar esta tienda</button>':''}</div>`;
+    sh.querySelector('#brs').innerHTML=bh;
     // items from this week's list in this store
     const items=Object.values(S.products).filter(p=>storeOf(p)===sid&&status(p).in);
     const cnt={};items.forEach(p=>{const b=blockFor(p,sid);if(b&&!status(p).got)cnt[b]=(cnt[b]||0)+1});
@@ -497,6 +506,10 @@ function mapSheet(sid,o){
     }
     sh.querySelector('#mapinfo').innerHTML=inf;
     // bind
+    sh.querySelectorAll('[data-br]').forEach(b=>b.onclick=()=>{if(b.dataset.br===m.id)return;draft=null;sel=null;corner=null;pick=null;const st=S.stores[sid];if(Array.isArray(st.maps)&&st.maps.length)updStore(st,{activeMap:b.dataset.br});else saveBranch(st,mapOf(st));setTimeout(()=>{hl=o.find?blockFor(S.products[o.find],sid):null;draw()},0);toast('Usando el mapa de '+b.textContent)});
+    const ba=sh.querySelector('[data-bradd]');if(ba)ba.onclick=async()=>{const n=await askText('Nueva tienda de '+s.name,'','Ej. Mercadona del centro');if(!n){mapSheet(sid,{edit});return}const st=S.stores[sid];const bs2=clone(branches(st));const nb={id:'m'+uid(),name:n,cols:8,rows:10,blocks:{}};bs2.push(nb);updStore(st,{maps:bs2,activeMap:nb.id,map:null});mapSheet(sid,{edit:true})};
+    const br=sh.querySelector('[data-brren]');if(br)br.onclick=async()=>{const n=await askText('Nombre de esta tienda',m.name);const st=S.stores[sid];if(n)saveBranch(st,Object.assign(mapOf(st),{name:n}));mapSheet(sid,{edit:true})};
+    const bd=sh.querySelector('[data-brdel]');if(bd)bd.onclick=async()=>{const ok=await askConfirm('Eliminar «'+m.name+'»','Se borrará el mapa de esta tienda. Las categorías y los productos no cambian.');const st=S.stores[sid];if(ok){const bs2=branches(st).filter(b=>b.id!==m.id);updStore(st,{maps:bs2,activeMap:bs2[0].id,map:null})}mapSheet(sid,{edit:true})};
     const zs2=sh.querySelector('#zsel');if(zs2)zs2.onchange=e=>{sel=e.target.value||null;corner=null;draw()};
     sh.querySelectorAll('[data-gs]').forEach(b=>b.onclick=()=>{const mm=clone(m);const k=b.dataset.gs;
       if(k==='c+')mm.cols=Math.min(16,mm.cols+1);if(k==='c-')mm.cols=Math.max(3,mm.cols-1);if(k==='r+')mm.rows=Math.min(24,mm.rows+1);if(k==='r-')mm.rows=Math.max(3,mm.rows-1);
