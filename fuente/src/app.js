@@ -457,6 +457,8 @@ function itemSheet(p){
       ${+p.days?`<label class="check"><input type="checkbox" id="lng"> <span id="lngt"></span></label>`:''}
       <div class="btns"><button class="btn" data-snooze>Posponer</button></div></div>
     <div class="field"><label for="is">Lo compro en</label><select id="is">${storeOptions(p.store,true)}</select></div>
+    ${(()=>{const sid=storeOf(p),st=S.stores[sid];if(!st||!(st.aisles||[]).length)return'';const r=resolve(p,sid)||{};
+      return `<div class="field"><label for="ia">Está en el estante</label><select id="ia">${r.aisle?'':'<option value="">Sin estante</option>'}${aisleOptions(st,r.aisle&&r.aisle.id,false)}</select><p class="note" style="margin:4px 0 0">${r.cat?'Categoría: '+esc(r.cat.name)+'. Si lo han cambiado de sitio, elige el estante nuevo: la categoría no cambia.':'Sin categoría en este súper.'}</p></div>`})()}
     <div class="btns">${p.want?'<button class="btn ghost" data-unwant>Quitar de la lista</button>':''}${S.stores[storeOf(p)]&&blockFor(p,storeOf(p))?'<button class="btn ghost" data-map>Ver en el mapa</button>':''}<button class="btn ghost" data-edit>Editar producto</button><button class="btn ghost" data-x>Cerrar</button></div>`);
   let w=sug;
   const due=dueOf(p);
@@ -476,6 +478,9 @@ function itemSheet(p){
     const l=sh.querySelector('#lng');if(l&&l.checked)ch.days=+sh.querySelector('#lngt').dataset.nd;
     closeSheet();upd(p,ch);toast('Pospuesto hasta el '+fmt(tg));
   };
+  const ia=sh.querySelector('#ia');if(ia)ia.onchange=e=>{const sid=storeOf(p),st=S.stores[sid],cur=S.products[p.id],r=resolve(cur,sid)||{};const v=e.target.value;
+    const a=Object.assign({},cur.aisle||{});if(!v||(r.cat&&r.cat.aisle===v))delete a[sid];else a[sid]=v;
+    upd(cur,{aisle:a});const an=(st.aisles||[]).find(x=>x.id===v);toast(an?cur.name+' ahora está en '+an.name:'Guardado')};
   sh.querySelector('#is').onchange=e=>{upd(p,{store:e.target.value});const s=S.stores[e.target.value];toast(s?'Desde ahora lo comprarás en '+s.name:'Sin súper asignado')};
   const uw=sh.querySelector('[data-unwant]');if(uw)uw.onclick=()=>{closeSheet();upd(p,{want:false})};
   sh.querySelector('[data-edit]').onclick=()=>productSheet(S.products[p.id]);
