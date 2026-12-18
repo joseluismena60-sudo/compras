@@ -34,6 +34,7 @@ function fail(e){
 }
 function save(col,id,data){
   if(col==='config'){S.config=data;render();updateDoc(doc(fs,'hogares',H),{shopDay:+data.shopDay}).catch(fail);return}
+  if(col==='stores')data=normStore(data);
   S[col][id]=data;render();
   const body=clone(data);delete body.id;
   setDoc(doc(fs,'hogares',H,col,id),body).catch(fail);
@@ -48,7 +49,7 @@ function startDb(){
   const timer=setTimeout(()=>{if(S.mode==='loading'){S.mode='slow';render()}},10000);
   const done=()=>{if(got.p&&got.s&&S.mode!=='ready'){S.mode='ready';clearTimeout(timer);render()}};
   const err=e=>{console.error(e);clearTimeout(timer);S.mode='error';render()};
-  const take=(key,flag)=>snap=>{const o={};snap.docs.forEach(d=>{o[d.id]=Object.assign({},d.data(),{id:d.id})});if(key==='products'){if(!firstProducts){const nw=Object.values(o).filter(p=>{const old=S.products[p.id];return isNewFromOther(p)&&(!old||old.addedAt!==p.addedAt)});notifyNew(nw)}firstProducts=false}S[key]=o;if(!snap.metadata.fromCache)got[flag]=1;else if(S.mode==='loading'&&snap.size)S.mode='cache';done();render()};
+  const take=(key,flag)=>snap=>{const o={};snap.docs.forEach(d=>{o[d.id]=Object.assign({},d.data(),{id:d.id});if(key==='stores')o[d.id]=normStore(o[d.id])});if(key==='products'){if(!firstProducts){const nw=Object.values(o).filter(p=>{const old=S.products[p.id];return isNewFromOther(p)&&(!old||old.addedAt!==p.addedAt)});notifyNew(nw)}firstProducts=false}S[key]=o;if(!snap.metadata.fromCache)got[flag]=1;else if(S.mode==='loading'&&snap.size)S.mode='cache';done();render()};
   unsubs.push(onSnapshot(collection(fs,'hogares',H,'products'),{includeMetadataChanges:true},take('products','p'),err));
   unsubs.push(onSnapshot(collection(fs,'hogares',H,'stores'),{includeMetadataChanges:true},take('stores','s'),err));
   unsubs.push(onSnapshot(doc(fs,'hogares',H),s=>{if(s.exists()){const d=s.data();S.hogar=d;S.config={shopDay:d.shopDay==null?6:d.shopDay};render()}},err));
@@ -63,7 +64,7 @@ async function createHogar(u){
   const hid=rnd(12);
   const b=writeBatch(fs);
   b.set(doc(fs,'hogares',hid),{owner:u.uid,members:[u.uid],names:{[u.uid]:u.displayName||u.email||'Yo'},code:rnd(10),shopDay:6,created:iso(today())});
-  DEFAULT_STORES.forEach(([id,name,color,cats],i)=>b.set(doc(fs,'hogares',hid,'stores',id),{name,color,order:i,cats:cats.map(n=>({id:id[0]+'-'+uid(),name:n,shelves:[]}))}));
+  DEFAULT_STORES.forEach(([id,name,color,cats],i)=>b.set(doc(fs,'hogares',hid,'stores',id),{name,color,order:i,...(()=>{const aisles=[],cs=[];cats.forEach(n=>{const k=uid();aisles.push({id:'a'+k,name:n});cs.push({id:'c'+k,name:n,aisle:'a'+k})});return{aisles,cats:cs}})()}));
   b.set(doc(fs,'usuarios',u.uid),{hogar:hid});
   await b.commit();
   return hid;
@@ -156,23 +157,44 @@ function notifyNew(list){
   S.newBanner=txt;
 }
 function heads(pl,st){let h='';if(pl.cat!==st.c){st.c=pl.cat;st.sh=null;h+=`<div class="cat">${esc(pl.cat)}</div>`}
-  if(pl.shelf&&pl.shelf!==st.sh){st.sh=pl.shelf;h+=`<div class="subcat">${esc(pl.shelf)}</div>`}else if(!pl.shelf&&st.sh){st.sh=null;h+=`<div class="subcat">${esc(pl.cat)} (general)</div>`}return h}
+  if(pl.shelf&&pl.shelf!==st.sh){st.sh=pl.shelf;h+=`<div class="subcat">${esc(pl.shelf)}</div>`}else if(!pl.shelf)st.sh=null;return h}
 const key=n=>norm(n).replace(/[^a-z0-9ñ ]/g,' ').split(/\s+/).filter(Boolean).map(w=>w.length>3?w.replace(/(es|s)$/,''):w).join(' ');
 const dupOf=(name,exceptId)=>{const k=key(name);return k?Object.values(S.products).find(p=>p.id!==exceptId&&key(p.name)===k):null};
 function season(p){const a=Array.isArray(p.season)?p.season.filter(x=>x>=1&&x<=12):[];return a.length&&a.length<12?a:null}
 const MN=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const storeList=()=>Object.values(S.stores).sort((a,b)=>(a.order||0)-(b.order||0)||String(a.name).localeCompare(b.name));
 const storeOf=p=>S.stores[p.store]?p.store:'none';
+/* Modelo: cada súper tiene estantes (aisles) en orden de recorrido; cada categoría pertenece a un estante.
+   p.loc[sid]=id de categoría (o id de estante antiguo); p.aisle[sid]=estante elegido a mano (opcional). */
+function normStore(st){
+  if(!st||Array.isArray(st.aisles))return st;
+  const o=Object.assign({},st),aisles=[],cats=[];
+  (st.cats||[]).forEach(c=>{
+    const shs=c.shelves||[];
+    if(shs.length){shs.forEach(x=>aisles.push({id:x.id,name:x.name,fromCat:c.id}));cats.push({id:c.id,name:c.name,aisle:shs[0].id})}
+    else{const aid='a-'+c.id;aisles.push({id:aid,name:c.name});cats.push({id:c.id,name:c.name,aisle:aid})}
+  });
+  o.aisles=aisles;o.cats=cats;o.legacy={};aisles.forEach(a=>{if(a.fromCat)o.legacy[a.id]=a.fromCat});
+  const mv=bl=>{const b=Object.assign({},bl||{});cats.forEach(c=>{if(b[c.id]){if(!b[c.aisle])b[c.aisle]=b[c.id];delete b[c.id]}});return b};
+  if(Array.isArray(st.maps))o.maps=st.maps.map(m=>Object.assign({},m,{blocks:mv(m.blocks)}));
+  else if(st.map)o.map=Object.assign({},st.map,{blocks:mv(st.map.blocks)});
+  return o;
+}
+function resolve(p,sid){
+  const s=S.stores[sid];if(!s)return null;
+  const l=p.loc&&p.loc[sid];let cat=(s.cats||[]).find(c=>c.id===l),aisle=null;
+  if(!cat&&l){const a=(s.aisles||[]).find(a=>a.id===l);if(a)aisle=a;const lc=(s.legacy||{})[l]||(a&&a.fromCat);if(lc)cat=(s.cats||[]).find(c=>c.id===lc)}
+  const ov=p.aisle&&p.aisle[sid];const oa=ov&&(s.aisles||[]).find(a=>a.id===ov);
+  if(oa)aisle=oa;
+  if(!aisle&&cat)aisle=(s.aisles||[]).find(a=>a.id===cat.aisle);
+  return{cat:cat||null,aisle:aisle||null,ov:!!oa||(!!aisle&&!!cat&&aisle.id!==cat.aisle)};
+}
 function place(p,sid){
-  const s=S.stores[sid];const sh=p.loc&&p.loc[sid];
-  if(!s||!sh)return{ci:999,si:0,cat:'Sin colocar',shelf:''};
-  const cats=s.cats||[];
-  for(let ci=0;ci<cats.length;ci++){
-    if(cats[ci].id===sh)return{ci,si:-1,cat:cats[ci].name,shelf:''};
-    const shs=cats[ci].shelves||[];
-    for(let si=0;si<shs.length;si++)if(shs[si].id===sh)return{ci,si,cat:cats[ci].name,shelf:shs[si].name};
-  }
-  return{ci:999,si:0,cat:'Sin colocar',shelf:''};
+  const r=resolve(p,sid);const s=S.stores[sid];
+  if(!r||(!r.cat&&!r.aisle))return{ci:999,si:0,cat:'Sin colocar',shelf:''};
+  const ai=r.aisle?s.aisles.findIndex(a=>a.id===r.aisle.id):998;
+  const ci=r.cat?s.cats.findIndex(c=>c.id===r.cat.id):-1;
+  return{ci:ai,si:ci,cat:r.aisle?r.aisle.name:'Sin estante',shelf:r.cat?r.cat.name:''};
 }
 function suggestWeeks(p){const d=+p.days||0;return Math.min(4,Math.max(1,Math.round(d/14)))}
 
@@ -302,16 +324,20 @@ function renderProds(){
 function renderSuper(){
   const ss=storeList();
   if(!ss.length){$('#superBody').innerHTML='<div class="empty">Añade tu primer supermercado.</div>';return}
-  const used={};Object.values(S.products).forEach(p=>{Object.entries(p.loc||{}).forEach(([sid,sh])=>{used[sid+'|'+sh]=(used[sid+'|'+sh]||0)+1})});
+  const used={};Object.values(S.products).forEach(p=>{Object.keys(S.stores).forEach(sid=>{const r=resolve(p,sid);if(r&&r.cat)used[sid+'|'+r.cat.id]=(used[sid+'|'+r.cat.id]||0)+1})});
   $('#superBody').innerHTML=ss.map((s,i)=>{
-    const cats=s.cats||[];const n=Object.values(S.products).filter(p=>p.store===s.id).length;
+    const ai=s.aisles||[],cats=s.cats||[];const n=Object.values(S.products).filter(p=>p.store===s.id).length;
+    const orphan=cats.filter(c=>!ai.some(a=>a.id===c.aisle));
+    const catChip=c=>`<button class="shelf catchip" data-act="catedit" data-id="${esc(s.id)}" data-cat="${esc(c.id)}">${esc(c.name)}${used[s.id+'|'+c.id]?' · '+used[s.id+'|'+c.id]:''}</button>`;
     return `<div class="scard"><h3><span class="dot" style="background:${esc(s.color)}"></span>${esc(s.name)} <span class="note" style="font:400 14px Inter">${n} productos por defecto</span></h3>
       <div class="tools"><button class="mini" data-act="srename" data-id="${esc(s.id)}">Renombrar</button><button class="mini" data-act="scolor" data-id="${esc(s.id)}">Color</button><button class="mini" data-act="mapedit" data-id="${esc(s.id)}">Mapa</button>${i?`<button class="mini" data-act="sup" data-id="${esc(s.id)}" aria-label="Subir">↑</button>`:''}${i<ss.length-1?`<button class="mini" data-act="sdown" data-id="${esc(s.id)}" aria-label="Bajar">↓</button>`:''}<button class="mini" data-act="sdel" data-id="${esc(s.id)}">Eliminar</button></div>
-      ${cats.map((c,ci)=>`<div class="catrow"><div class="ch"><b>${esc(c.name)}</b>
-        ${ci?`<button class="mini" data-act="cup" data-id="${esc(s.id)}" data-c="${ci}" aria-label="Subir categoría">↑</button>`:''}${ci<cats.length-1?`<button class="mini" data-act="cdown" data-id="${esc(s.id)}" data-c="${ci}" aria-label="Bajar categoría">↓</button>`:''}
-        <button class="mini" data-act="crename" data-id="${esc(s.id)}" data-c="${ci}">Renombrar</button><button class="mini" data-act="cdel" data-id="${esc(s.id)}" data-c="${ci}" aria-label="Eliminar categoría">✕</button></div>
-        <div class="shelves">${(c.shelves||[]).map((sh,si)=>`<span class="shelf"><span data-act="shrename" data-id="${esc(s.id)}" data-c="${ci}" data-s="${si}" style="cursor:pointer">${esc(sh.name)}${used[s.id+'|'+sh.id]?' · '+used[s.id+'|'+sh.id]:''}</span><button data-act="shdel" data-id="${esc(s.id)}" data-c="${ci}" data-s="${si}" aria-label="Quitar estante">✕</button></span>`).join('')}<button class="shelf add" data-act="shadd" data-id="${esc(s.id)}" data-c="${ci}">+ estante</button></div></div>`).join('')}
-      <div class="btns"><button class="btn small ghost" data-act="cadd" data-id="${esc(s.id)}">+ Categoría</button></div></div>`;
+      <p class="note" style="margin:10px 0 0">Estantes en el orden de tu recorrido. Toca el nombre de un estante para renombrarlo y una categoría para cambiarla de estante.</p>
+      ${ai.map((a,k)=>`<div class="catrow"><div class="ch"><span class="anum">${k+1}</span><button class="aname" data-act="aren" data-id="${esc(s.id)}" data-c="${k}" aria-label="Renombrar estante ${esc(a.name)}">${esc(a.name)}</button>
+        ${k?`<button class="mini" data-act="aup" data-id="${esc(s.id)}" data-c="${k}" aria-label="Subir estante">↑</button>`:''}${k<ai.length-1?`<button class="mini" data-act="adown" data-id="${esc(s.id)}" data-c="${k}" aria-label="Bajar estante">↓</button>`:''}
+        <button class="mini" data-act="adel" data-id="${esc(s.id)}" data-c="${k}" aria-label="Eliminar estante">✕</button></div>
+        <div class="shelves">${cats.filter(c=>c.aisle===a.id).map(catChip).join('')}<button class="shelf add" data-act="catadd" data-id="${esc(s.id)}" data-aisle="${esc(a.id)}">+ categoría</button></div></div>`).join('')}
+      ${orphan.length?`<div class="catrow"><div class="ch"><b>Sin estante</b></div><div class="shelves">${orphan.map(catChip).join('')}</div></div>`:''}
+      <div class="btns"><button class="btn small ghost" data-act="aadd" data-id="${esc(s.id)}">+ Estante</button></div></div>`;
   }).join('');
 }
 
@@ -347,9 +373,10 @@ function askConfirm(title,msg,yes){return new Promise(res=>{
 })}
 function storeOptions(sel,withNone){return (withNone?'<option value="">Sin súper</option>':'')+storeList().map(s=>`<option value="${esc(s.id)}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('')}
 function locOptions(s,sel){
-  let h='<option value="">Sin colocar</option>';
-  (s.cats||[]).forEach(c=>{h+=`<optgroup label="${esc(c.name)}"><option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.name)} (general)</option>`;(c.shelves||[]).forEach(sh=>{h+=`<option value="${esc(sh.id)}" ${sh.id===sel?'selected':''}>${esc(sh.name)}</option>`});h+='</optgroup>'});
-  return h;
+  let h='<option value="">Sin colocar</option>';const ai=s.aisles||[],cats=s.cats||[];
+  ai.forEach((a,k)=>{const cs=cats.filter(c=>c.aisle===a.id);if(cs.length)h+=`<optgroup label="${k+1}. ${esc(a.name)}">`+cs.map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.name)}</option>`).join('')+'</optgroup>'});
+  const or=cats.filter(c=>!ai.some(a=>a.id===c.aisle));if(or.length)h+='<optgroup label="Sin estante">'+or.map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.name)}</option>`).join('')+'</optgroup>';
+  return h+'<option value="__new">+ Nueva categoría…</option>';
 }
 
 function productSheet(p,preset){
@@ -362,7 +389,9 @@ function productSheet(p,preset){
       <div class="chips">${[3,7,14,21,30,60,90].map(d=>`<button type="button" class="chip" data-pre="${d}">${d<30?d+' días':d===30?'1 mes':(d/30)+' meses'}</button>`).join('')}<button type="button" class="chip" data-pre="0">Solo a mano</button></div></div>
     <div class="field"><span class="lbl">Temporada</span><p class="note" style="margin:0 0 4px">Marca los meses en que lo compras. Sin marcar = todo el año.</p><div class="months">${'EFMAMJJASOND'.split('').map((l,i)=>`<button type="button" class="chip mon" data-m="${i+1}" aria-pressed="${(p.season||[]).includes(i+1)}" aria-label="${MN[i]}">${l}</button>`).join('')}</div></div>
     <div class="field"><label for="ps">Súper donde lo compras</label><select id="ps">${storeOptions(p.store,true)}</select></div>
-    ${ss.map(s=>`<div class="field" data-locf="${esc(s.id)}"><label for="pl-${esc(s.id)}">Ubicación en ${esc(s.name)}</label><select id="pl-${esc(s.id)}" data-loc="${esc(s.id)}">${locOptions(s,(p.loc||{})[s.id])}</select></div>`).join('')}
+    ${ss.map(s=>{const r=resolve(p,s.id)||{};return `<div class="field locf" data-locf="${esc(s.id)}"><label for="pl-${esc(s.id)}">Categoría en ${esc(s.name)}</label><select id="pl-${esc(s.id)}" data-loc="${esc(s.id)}">${locOptions(s,r.cat&&r.cat.id)}</select>
+      <div class="newcat" hidden><input data-ncn placeholder="Nombre de la categoría nueva" aria-label="Nombre de la categoría nueva"><select data-nca aria-label="Estante de la categoría nueva">${aisleOptions(s,((s.aisles||[])[0]||{}).id,true)}</select><input data-nan placeholder="Nombre del estante nuevo" aria-label="Nombre del estante nuevo" hidden></div>
+      <div class="ovrow"><span class="note" data-ovt></span><select data-ov="${esc(s.id)}" aria-label="Estante en ${esc(s.name)}"><option value="">El de la categoría</option>${aisleOptions(s,r.ov&&r.aisle?r.aisle.id:'',false)}</select></div></div>`}).join('')}
     <div class="field"><label for="pb">Última vez que lo compraste</label><input id="pb" type="date" value="${esc(p.last||'')}"></div>
     <div class="field"><span class="lbl">Foto (opcional)</span><div class="photo"><img id="pimg" alt="" ${okImg(p.img)?`src="${p.img}"`:'hidden'}><label class="btn small ghost" style="display:inline-flex;align-items:center">${okImg(p.img)?'Cambiar foto':'Hacer foto o elegir'}<input type="file" id="pfile" accept="image/*" hidden></label><button type="button" class="btn small ghost" id="pdel" ${okImg(p.img)?'':'hidden'}>Quitar</button></div></div>
     <div class="field"><label for="po">Nota (marca, cantidad…)</label><input id="po" value="${esc(p.note||'')}"></div>
@@ -371,8 +400,11 @@ function productSheet(p,preset){
   const pd=sh.querySelector('#pd');
   sh.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{pd.value=stepDays(pd.value,+b.dataset.d)});
   sh.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{pd.value=b.dataset.pre});
-  const showLoc=()=>{const v=sh.querySelector('#ps').value;sh.querySelectorAll('[data-locf]').forEach(f=>{f.style.order='';f.querySelector('label').textContent='Ubicación en '+(S.stores[f.dataset.locf]||{}).name+(f.dataset.locf===v?' (habitual)':'')})};
+  const showLoc=()=>{const v=sh.querySelector('#ps').value;sh.querySelectorAll('[data-locf]').forEach(f=>{f.style.order='';f.querySelector('label').textContent='Categoría en '+(S.stores[f.dataset.locf]||{}).name+(f.dataset.locf===v?' (habitual)':'')})};
   sh.querySelector('#ps').onchange=showLoc;showLoc();
+  sh.querySelectorAll('.locf').forEach(f=>{const st=S.stores[f.dataset.locf],sel=f.querySelector('[data-loc]'),nc=f.querySelector('.newcat'),nca=f.querySelector('[data-nca]'),nan=f.querySelector('[data-nan]'),ovt=f.querySelector('[data-ovt]');
+    const upd3=()=>{nc.hidden=sel.value!=='__new';const c=(st.cats||[]).find(x=>x.id===sel.value);const a=c&&(st.aisles||[]).find(x=>x.id===c.aisle);ovt.textContent=a?'Estante: '+a.name+' · cambiar:':sel.value==='__new'?'':'Estante:'};
+    sel.onchange=()=>{upd3();if(!nc.hidden)f.querySelector('[data-ncn]').focus()};nca.onchange=()=>{nan.hidden=nca.value!=='__new'};upd3()});
   let img=okImg(p.img)?p.img:null;
   sh.querySelector('#pfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{img=await shrink(f);const im=sh.querySelector('#pimg');im.src=img;im.hidden=false;sh.querySelector('#pdel').hidden=false}catch(err){toast('No se pudo leer la imagen')}};
   sh.querySelector('#pdel').onclick=()=>{img=null;sh.querySelector('#pimg').hidden=true;sh.querySelector('#pdel').hidden=true};
@@ -398,7 +430,16 @@ function productSheet(p,preset){
     p.last=sh.querySelector('#pb').value||null;p.note=sh.querySelector('#po').value.trim();
     p.img=img;
     p.season=[...sh.querySelectorAll('[data-m][aria-pressed=true]')].map(b=>+b.dataset.m);
-    p.loc={};sh.querySelectorAll('[data-loc]').forEach(s=>{if(s.value)p.loc[s.dataset.loc]=s.value});
+    p.loc={};p.aisle={};const stCh={};
+    for(const f of sh.querySelectorAll('.locf')){const sid=f.dataset.locf,st=S.stores[sid],v=f.querySelector('[data-loc]').value;
+      let cid=v;
+      if(v==='__new'){const cn=f.querySelector('[data-ncn]').value.trim();if(!cn){f.querySelector('[data-ncn]').focus();return}
+        const ex=(st.cats||[]).find(x=>key(x.name)===key(cn));
+        if(ex)cid=ex.id;else{const nav=f.querySelector('[data-nca]').value,nan=f.querySelector('[data-nan]').value.trim();if(nav==='__new'&&!nan){f.querySelector('[data-nan]').focus();return}
+          const na=newAisleFrom(st,nav,nan);cid='c'+uid();stCh[sid]={cats:clone(st.cats||[]).concat([{id:cid,name:cn,aisle:na.id}])};if(na.aisles)stCh[sid].aisles=na.aisles}}
+      if(cid)p.loc[sid]=cid;
+      const ov=f.querySelector('[data-ov]').value;if(ov&&cid){const c=(st.cats||[]).find(x=>x.id===cid);if(!c||c.aisle!==ov)p.aisle[sid]=ov}}
+    Object.entries(stCh).forEach(([sid,ch])=>updStore(S.stores[sid],ch));
     if(isNew){p.want=!!(sh.querySelector('#pw')&&sh.querySelector('#pw').checked);if(p.want)Object.assign(p,wantCh());p.created=iso(today())}
     else if(S.products[p.id]&&S.products[p.id].last!==p.last)p.snooze=null;
     closeSheet();save('products',p.id,p);toast(isNew?'Producto creado':'Guardado');
@@ -453,15 +494,14 @@ function photoSheet(p){
   sh.querySelector('[data-x]').onclick=closeSheet;
 }
 /* ---------- minimapa ---------- */
-function zones(s){const z=[];(s.cats||[]).forEach(c=>{z.push({id:c.id,name:c.name,cat:c.name,isCat:true});(c.shelves||[]).forEach(x=>z.push({id:x.id,name:x.name,cat:c.name,catId:c.id}))});return z}
+function zones(s){return (s.aisles||[]).map(a=>({id:a.id,name:a.name,isCat:true}))}
 function branches(s){if(Array.isArray(s.maps)&&s.maps.length)return s.maps;const m=s.map||{};return[{id:'m1',name:'Principal',cols:m.cols||8,rows:m.rows||10,blocks:m.blocks||{}}]}
 function branchOf(s){const bs=branches(s);return bs.find(b=>b.id===s.activeMap)||bs[0]}
 function mapOf(s){const m=branchOf(s);return{id:m.id,name:m.name,cols:m.cols||8,rows:m.rows||10,blocks:m.blocks||{}}}
 function saveBranch(s,m){const bs=clone(branches(s));const i=bs.findIndex(b=>b.id===m.id);if(i<0)bs.push(m);else bs[i]=m;updStore(s,{maps:bs,activeMap:m.id,map:null})}
 function blockFor(p,sid){
-  const s=S.stores[sid];if(!s)return null;const m=mapOf(s),l=p.loc&&p.loc[sid];if(!l)return null;
-  if(m.blocks[l])return l;
-  const z=zones(s).find(z=>z.id===l);return z&&z.catId&&m.blocks[z.catId]?z.catId:null;
+  const s=S.stores[sid];if(!s)return null;const r=resolve(p,sid);if(!r||!r.aisle)return null;
+  return mapOf(s).blocks[r.aisle.id]?r.aisle.id:null;
 }
 function mapSheet(sid,o){
   o=o||{};const s0=S.stores[sid];if(!s0)return;
@@ -557,16 +597,29 @@ function mapSheet(sid,o){
   draw();
   if(o.find){const b=sh.querySelector('.blk.hl');b&&b.scrollIntoView({block:'center'})}
 }
-function shelfSheet(s,ci,si){
-  const cats=clone(s.cats),c=cats[ci],shs=c.shelves,x=shs[si];
-  const sh=openSheet(`<h2>Estante</h2><p class="note">${esc(c.name)} · posición ${si+1} de ${shs.length}</p><form><div class="field"><label for="shn">Nombre</label><input id="shn" value="${esc(x.name)}"></div>
-    <div class="btns"><button type="button" class="btn small ghost" data-mv="-1" ${si?'':'disabled'}>← Antes</button><button type="button" class="btn small ghost" data-mv="1" ${si<shs.length-1?'':'disabled'}>Después →</button></div>
-    <p class="note">El orden de los estantes es el orden en que salen los productos dentro de la categoría.</p>
-    <div class="btns"><button class="btn" type="submit">Guardar</button><button class="btn ghost" type="button" data-x>Cancelar</button></div></form>`);
-  sh.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>{const j=si+ +b.dataset.mv;shs.splice(j,0,shs.splice(si,1)[0]);updStore(s,{cats});closeSheet();shelfSheet(S.stores[s.id],ci,j)});
-  sh.querySelector('form').onsubmit=e=>{e.preventDefault();const n=sh.querySelector('#shn').value.trim();if(n&&n!==x.name){x.name=n;updStore(s,{cats})}closeSheet()};
+function aisleOptions(s,sel,withNew){return (s.aisles||[]).map((a,k)=>`<option value="${esc(a.id)}" ${a.id===sel?'selected':''}>${k+1}. ${esc(a.name)}</option>`).join('')+(withNew?'<option value="__new">+ Nuevo estante…</option>':'')}
+function newAisleFrom(s,val,name){if(val!=='__new')return{aisles:null,id:val};const id='a'+uid();return{aisles:clone(s.aisles||[]).concat([{id,name}]),id}}
+function catSheet(s,catId,aisleId){
+  const isNew=!catId;const c=isNew?{id:'c'+uid(),name:'',aisle:aisleId||((s.aisles||[])[0]||{}).id}:clone((s.cats||[]).find(x=>x.id===catId));
+  if(!c)return;
+  const sh=openSheet(`<h2>${isNew?'Nueva categoría':'Categoría'}</h2><form><div class="field"><label for="cn">Nombre</label><input id="cn" value="${esc(c.name)}" placeholder="Ej. Lácteos" ${isNew?'autofocus':''}></div>
+    <div class="field"><label for="ca">Está en el estante</label><select id="ca">${aisleOptions(s,c.aisle,true)}</select><input id="can" placeholder="Nombre del estante nuevo" hidden style="margin-top:8px"></div>
+    ${isNew?'':`<div class="btns"><button type="button" class="btn small ghost" data-mv="-1">← Antes</button><button type="button" class="btn small ghost" data-mv="1">Después →</button><span class="note" style="align-self:center">orden dentro del estante</span></div>`}
+    <div class="btns"><button class="btn" type="submit">Guardar</button><button class="btn ghost" type="button" data-x>Cancelar</button>${isNew?'':'<button class="btn danger" type="button" data-del>Eliminar</button>'}</div></form>`);
+  const ca=sh.querySelector('#ca'),can=sh.querySelector('#can');
+  ca.onchange=()=>{can.hidden=ca.value!=='__new';if(!can.hidden)can.focus()};
+  sh.querySelectorAll('[data-mv]').forEach(b=>b.onclick=()=>{const st=S.stores[s.id];const cats=clone(st.cats);const same=cats.filter(x=>x.aisle===c.aisle);const k=same.findIndex(x=>x.id===c.id),j=k+ +b.dataset.mv;if(j<0||j>=same.length)return;
+    const i1=cats.findIndex(x=>x.id===same[k].id),i2=cats.findIndex(x=>x.id===same[j].id);[cats[i1],cats[i2]]=[cats[i2],cats[i1]];updStore(st,{cats});toast('Orden cambiado')});
+  const del=sh.querySelector('[data-del]');if(del)del.onclick=async()=>{if(await askConfirm('Eliminar «'+c.name+'»','Los productos de esta categoría quedarán sin colocar en '+s.name+'.')){const st=S.stores[s.id];updStore(st,{cats:st.cats.filter(x=>x.id!==c.id)})}};
   sh.querySelector('[data-x]').onclick=closeSheet;
+  sh.querySelector('form').onsubmit=e=>{e.preventDefault();const n=sh.querySelector('#cn').value.trim();if(!n)return;
+    const st=S.stores[s.id];if((st.cats||[]).some(x=>x.id!==c.id&&key(x.name)===key(n))){toast('Ya hay una categoría «'+n+'» en '+st.name);return}
+    if(ca.value==='__new'&&!can.value.trim()){can.focus();return}
+    const na=newAisleFrom(st,ca.value,can.value.trim());const cats=clone(st.cats||[]);const i=cats.findIndex(x=>x.id===c.id);
+    const nc={id:c.id,name:n,aisle:na.id};if(i<0)cats.push(nc);else cats[i]=nc;
+    const ch={cats};if(na.aisles)ch.aisles=na.aisles;closeSheet();updStore(st,ch);toast('Guardado')};
 }
+
 function colorSheet(s){
   const sh=openSheet(`<h2>Color de ${esc(s.name)}</h2><div class="chips">${COLORS.map(c=>`<button class="chip" data-c="${c}" aria-label="Color ${c}" aria-pressed="${c===s.color}"><span class="dot" style="background:${c};width:22px;height:22px"></span></button>`).join('')}</div><div class="btns"><button class="btn ghost" data-x>Cerrar</button></div>`);
   sh.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{closeSheet();updStore(s,{color:b.dataset.c})});
@@ -608,13 +661,12 @@ async function act(el){
     case 'scolor':colorSheet(s);break;
     case 'sup':case 'sdown':{const ss=storeList();const i=ss.findIndex(x=>x.id===id);const j=a==='sup'?i-1:i+1;if(ss[j]){ss.splice(j,0,ss.splice(i,1)[0]);ss.forEach((x,k)=>{if((x.order||0)!==k)updStore(x,{order:k})})}break}
     case 'sdel':{if(await askConfirm('Eliminar '+s.name,'Sus productos se quedarán sin súper asignado, pero no se borran.'))remove('stores',id);break}
-    case 'cadd':{const n=await askText('Nueva categoría en '+s.name,'','Ej. Lácteos');if(n){const cats=clone(s.cats||[]);cats.push({id:uid(),name:n,shelves:[]});updStore(s,{cats})}break}
-    case 'crename':{const cats=clone(s.cats);const n=await askText('Renombrar categoría',cats[ci].name);if(n){cats[ci].name=n;updStore(s,{cats})}break}
-    case 'cup':case 'cdown':{const cats=clone(s.cats);const j=a==='cup'?ci-1:ci+1;if(cats[j]){cats.splice(j,0,cats.splice(ci,1)[0]);updStore(s,{cats})}break}
-    case 'cdel':{const cats=clone(s.cats);if(await askConfirm('Eliminar «'+cats[ci].name+'»','Los productos colocados aquí quedarán sin colocar.')){cats.splice(ci,1);updStore(s,{cats})}break}
-    case 'shadd':{const cats=clone(s.cats);const n=await askText('Nuevo estante en '+cats[ci].name,'','Ej. Pasillo 3, nevera, balda alta');if(n){(cats[ci].shelves=cats[ci].shelves||[]).push({id:uid(),name:n});updStore(s,{cats})}break}
-    case 'shrename':shelfSheet(s,ci,si);break;
-    case 'shdel':{const cats=clone(s.cats);cats[ci].shelves.splice(si,1);updStore(s,{cats});break}
+    case 'aadd':{const n=await askText('Nuevo estante en '+s.name,'','Ej. Pasillo 1, Nevera, Cajas');if(n){updStore(s,{aisles:clone(s.aisles||[]).concat([{id:'a'+uid(),name:n}])})}break}
+    case 'aren':{const ai=clone(s.aisles);const n=await askText('Renombrar estante',ai[ci].name);if(n){ai[ci].name=n;updStore(S.stores[s.id],{aisles:ai})}break}
+    case 'aup':case 'adown':{const ai=clone(s.aisles);const j=a==='aup'?ci-1:ci+1;if(ai[j]){ai.splice(j,0,ai.splice(ci,1)[0]);updStore(s,{aisles:ai})}break}
+    case 'adel':{const ai=clone(s.aisles);const x=ai[ci];const nc=(s.cats||[]).filter(c=>c.aisle===x.id).length;if(await askConfirm('Eliminar estante «'+x.name+'»',nc?'Sus '+nc+' categorías quedarán «Sin estante» hasta que las pongas en otro. No se borra ningún producto.':'No tiene categorías.')){ai.splice(ci,1);updStore(S.stores[s.id],{aisles:ai})}break}
+    case 'catadd':catSheet(s,null,el.dataset.aisle);break;
+    case 'catedit':catSheet(s,el.dataset.cat);break;
     case 'download':download();break;
     case 'copyjson':try{await navigator.clipboard.writeText(backupJson());toast('Copia copiada al portapapeles')}catch(e){toast('No se pudo copiar')}break;
   }
