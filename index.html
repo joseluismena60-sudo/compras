@@ -86,9 +86,9 @@ header .alert{display:inline-block;margin-top:10px;background:var(--acc);color:#
 .map{display:grid;gap:3px;width:100%;max-height:62vh;position:relative}
 .cell{border:1px dashed var(--line);border-radius:4px;background:var(--card);min-height:24px}.cell.on{background:var(--acc)}
 .blk{position:relative;z-index:1;border-radius:8px;background:light-dark(#d9e4de,#2b3a34);border:2px solid transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;font-size:12px;font-weight:600;line-height:1.1;text-align:center;overflow:hidden}
-.blk span{overflow-wrap:anywhere}
+.blk span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:11px;word-break:break-word;max-width:100%}
 .blk.has{background:var(--accsoft);border-color:var(--acc)}
-.blk b{background:var(--acc);color:#1b0d00;border-radius:10px;padding:0 7px;margin-top:3px;font-size:13px}
+.blk b{position:absolute;top:1px;right:1px;background:var(--acc);color:#1b0d00;border-radius:10px;padding:0 6px;font-size:12px;line-height:18px;min-width:18px}
 .blk.hl{background:var(--acc);color:#1b0d00;border-color:var(--ink);animation:pulse 1.2s ease-in-out 3}
 .blk.hl b{background:#1b0d00;color:#fff}
 .blk.sel{border-color:var(--ink);border-style:dashed}
@@ -104,6 +104,13 @@ header .alert{display:inline-block;margin-top:10px;background:var(--acc);color:#
 .newcat,.ovrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.newcat[hidden]{display:none}
 .newcat input,.newcat select,.ovrow select{flex:1;min-width:140px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);padding:0 10px;font-size:16px}
 .newcat input[hidden]{display:none}
+.cathead{display:flex;width:100%;align-items:center;gap:8px;text-align:left;background:none;padding:6px 0;cursor:pointer}
+.cnt{background:var(--acc);color:#1b0d00;border-radius:10px;padding:0 8px;font-size:13px;font-weight:700}
+.maplink{margin-left:auto;font-weight:500;font-size:12px;color:var(--mute);text-decoration:underline}
+.blk.tiny span:not(.bn){display:none}.blk.tiny .bn{font-size:14px;margin-top:6px}.blk.tiny b{font-size:10px;line-height:14px;min-width:14px;padding:0 3px}
+.blk .bn{font:700 17px Outfit,sans-serif;display:block;-webkit-line-clamp:unset}
+details.more{margin:10px 0}details.more summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.asrow{border-bottom:1px solid var(--line);padding:8px 0;margin:0}
 .row.other{opacity:.85;border-style:dashed}
 .addbtn{width:44px;height:44px;border-radius:50%;background:var(--band);color:#fff;font-size:24px;font-weight:600;line-height:1}
 .closedbar{display:flex;align-items:center;gap:10px;background:var(--chip);border-radius:12px;padding:10px 14px;margin:18px 0;font-size:14px}.closedbar span{flex:1}
@@ -162,14 +169,14 @@ nav.tabs button[aria-current=page] svg{color:var(--band)}
   </section>
 
   <section class="view" id="v-prod">
-    <div class="sec-h"><h2>Productos</h2><button class="btn small" data-act="newprod">+ Nuevo</button></div>
+    <div class="sec-h"><h2>Productos</h2><button class="btn small ghost" data-act="cats" style="margin-left:auto">Categorías</button><button class="btn small" data-act="newprod" style="margin-left:0">+ Nuevo</button></div>
     <div class="search"><input id="pq" type="search" placeholder="Buscar producto…" autocomplete="off" aria-label="Buscar producto"></div>
     <div id="prodBody"></div>
   </section>
 
   <section class="view" id="v-super">
     <div class="sec-h"><h2>Supermercados</h2><button class="btn small" data-act="newstore">+ Súper</button></div>
-    <p class="note">Pon los estantes en el orden de tu recorrido y mete en cada uno sus categorías: la lista sale en ese orden.</p>
+    <p class="note">Cada súper puede tener varias tiendas. En el mapa de cada tienda dibujas sus estantes, que se numeran solos (el nombre es opcional). Luego dices en qué estante está cada producto. La lista va en el orden de los números.</p>
     <div id="superBody"></div>
   </section>
 
