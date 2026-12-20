@@ -806,7 +806,7 @@ if('serviceWorker' in navigator){
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
     if(!hadCtrl||reloading)return;
     if(!$('#sheetRoot').innerHTML){reloading=true;location.reload();return}
-    const b=document.createElement('div');b.className='toast';b.innerHTML='Hay una versión nueva. <button class="mini" style="margin-left:8px">Actualizar</button>';
+    const b=document.createElement('div');b.className='toast';b.innerHTML='Hay una versión nueva. <button class="mini" style="margin-left:8px;background:var(--acc);color:#1b0d00;font-weight:700;border:0">Actualizar</button>';
     b.querySelector('button').onclick=()=>location.reload();document.body.appendChild(b);
   });
 }
