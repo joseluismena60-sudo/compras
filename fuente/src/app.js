@@ -628,7 +628,7 @@ function mapSheet(sid,o){
     if(edit)for(let y=1;y<=rows;y++)for(let x=1;x<=cols;x++)g+=`<button class="cell ${corner&&corner.x===x&&corner.y===y?'on':''}" data-cx="${x}" data-cy="${y}" style="grid-column:${x};grid-row:${y}" aria-label="Casilla ${x},${y}"></button>`;
     if(t.door)g+=`<div class="blk door ${t.door.h>t.door.w?'vt':''}" style="grid-column:${t.door.x}/span ${t.door.w};grid-row:${t.door.y}/span ${t.door.h}"><span>Entrada</span></div>`;
     shs.filter(x=>x.x!=null).forEach(x=>{const n=cnt[x.id]||0,isH=found.includes(x.id)||x.id===pick;
-      g+=`<button class="blk ${x.w*x.h<2?'tiny':x.w>x.h?'hz':x.h>x.w?'vt':''} ${n&&!edit?'has':''} ${isH&&!edit?'hl':''} ${edit&&x.id===sel?'sel':''}" data-blk="${esc(x.id)}" style="grid-column:${x.x}/span ${x.w};grid-row:${x.y}/span ${x.h}" aria-label="${esc(shelfName(x))}"><span class="bn">${x.n}</span>${x.name?`<span>${esc(x.name)}</span>`:''}${n&&!edit?`<b>${n}</b>`:''}</button>`});
+      g+=`<button class="blk ${x.w*x.h<2?(x.name?'tiny named':'tiny'):x.w>x.h?'hz':x.h>x.w?'vt':''} ${n&&!edit?'has':''} ${isH&&!edit?'hl':''} ${edit&&x.id===sel?'sel':''}" data-blk="${esc(x.id)}" style="grid-column:${x.x}/span ${x.w};grid-row:${x.y}/span ${x.h}" aria-label="${esc(shelfName(x))}"><span class="bn">${x.n}</span>${x.name?`<span>${esc(x.name)}</span>`:''}${n&&!edit?`<b>${n}</b>`:''}</button>`});
     map.innerHTML=g;
     let inf='';
     if(!edit){
