@@ -178,7 +178,7 @@ function shelfOf(p,sid,t){const s=S.stores[sid];if(!s||!p)return null;t=t||tiend
 const shelfName=x=>x?'Estante '+x.n+(x.name?' · '+x.name:''):'';
 const shelfShort=x=>x?x.n+(x.name?' · '+x.name:''):'';
 const sortedShelves=t=>(t.shelves||[]).slice().sort((a,b)=>a.n-b.n);
-const nextN=t=>Math.max((t.shelves||[]).reduce((m,x)=>Math.max(m,x.n||0),0),t.maxN||0)+1;
+const nextN=t=>{const u=new Set((t.shelves||[]).map(x=>x.n));let n=1;while(u.has(n))n++;return n};
 function place(p,sid){const x=shelfOf(p,sid),c=catOf(p);return{ci:x?x.n:99999,si:catIdx(p),cat:x?shelfName(x):'Sin estante',shelf:c?c.name:'',id:x?x.id:null}}
 function updTienda(sid,t){const s=S.stores[sid];const ts=clone(tiendas(s));const i=ts.findIndex(x=>x.id===t.id);if(i<0)ts.push(t);else ts[i]=t;updStore(s,{maps:ts,activeMap:t.id})}
 function saveCats(cats){S.hogar=Object.assign({},S.hogar,{cats});render();updateDoc(doc(fs,'hogares',H),{cats}).catch(fail)}
@@ -666,7 +666,7 @@ function mapSheet(sid,o){
       const r={x:sx.x+dx,y:sx.y+dy,w:sx.w,h:sx.h},err=clash(tt,r,sx.id);if(err){toast(err);return}Object.assign(sx,r);updTienda(sid,tt);draw()});
     const sm=g1('[data-shmove]');if(sm)sm.onclick=()=>{mode='draw:'+sel;corner=null;draw()};
     const sd=g1('[data-shdel]');if(sd)sd.onclick=async()=>{const x=t.shelves.find(y=>y.id===sel);const k=spotKey(sid,t);const n=Object.values(S.products).filter(p=>p.spot&&p.spot[k]===x.id).length;
-      if(await askConfirm('Eliminar el estante '+x.n,(n?n+' productos se quedarán sin estante en esta tienda. ':'')+'El número '+x.n+' no se volverá a usar aquí.')){const tt=clone(tienda(S.stores[sid]));tt.maxN=Math.max(tt.maxN||0,x.n,nextN(tt)-1);tt.shelves=tt.shelves.filter(y=>y.id!==x.id);updTienda(sid,tt)}
+      if(await askConfirm('Eliminar el estante '+x.n,(n?n+' productos se quedarán sin estante en esta tienda. ':'')+'El número '+x.n+' quedará libre para el próximo estante que dibujes.')){const tt=clone(tienda(S.stores[sid]));tt.maxN=0;tt.shelves=tt.shelves.filter(y=>y.id!==x.id);updTienda(sid,tt);Object.values(S.products).filter(p=>p.spot&&p.spot[k]===x.id).forEach(p=>{const sp=Object.assign({},p.spot);delete sp[k];upd(p,{spot:sp})})}
       mapSheet(sid,{edit:true})};
     sh.querySelectorAll('[data-gs]').forEach(b=>b.onclick=()=>{const tt=clone(t),k=b.dataset.gs;tt.cols=tt.cols||8;tt.rows=tt.rows||10;
       if(k==='c+')tt.cols=Math.min(16,tt.cols+1);if(k==='c-')tt.cols=Math.max(3,tt.cols-1);if(k==='r+')tt.rows=Math.min(24,tt.rows+1);if(k==='r-')tt.rows=Math.max(3,tt.rows-1);
