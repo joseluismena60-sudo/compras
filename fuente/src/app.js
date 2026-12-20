@@ -585,6 +585,13 @@ function photoSheet(p){
 }
 /* ---------- minimapa: estantes numerados por tienda ---------- */
 function blockFor(p,sid){const x=shelfOf(p,sid);return x&&x.x!=null?x.id:null}
+const hits=(a,b)=>a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h;
+function clash(t,r,except){const cols=t.cols||8,rows=t.rows||10;
+  if(r.x<1||r.y<1||r.x+r.w-1>cols||r.y+r.h-1>rows)return 'No cabe ahí: se sale del plano.';
+  const o=(t.shelves||[]).find(x=>x.id!==except&&x.x!=null&&hits(r,x));if(o)return 'Ahí ya está el estante '+o.n+'. Los estantes no se pueden pisar.';
+  if(except!=='door'&&t.door&&hits(r,t.door))return 'Ahí está la entrada.';
+  if(except==='door'&&(t.shelves||[]).some(x=>x.x!=null&&hits(r,x)))return 'La entrada no puede pisar un estante.';
+  return null}
 function mapSheet(sid,o){
   o=o||{};if(!S.stores[sid])return;
   if(o.tienda&&o.tienda!==tienda(S.stores[sid]).id)updStore(S.stores[sid],{activeMap:o.tienda});
@@ -608,10 +615,11 @@ function mapSheet(sid,o){
     if(edit){
       const cur=sel&&byId(sel);
       let msg='Toca un estante del mapa para ponerle nombre, moverlo o eliminarlo.';
-      if(mode){const what=mode==='new'?'del estante '+nextN(t):mode==='door'?'de la entrada':'del estante '+((byId(mode.slice(5))||{}).n||'');msg=corner?'Ahora toca la esquina de abajo a la derecha '+what+'.':'Toca la esquina de arriba a la izquierda '+what+'.'}
+      if(mode&&mode.startsWith('move:'))msg='Toca la casilla donde quieres la esquina de arriba a la izquierda del estante '+((byId(mode.slice(5))||{}).n||'')+'. Mantiene su tamaño.';
+      else if(mode){const what=mode==='new'?'del estante '+nextN(t):mode==='door'?'de la entrada':'del estante '+((byId(mode.slice(5))||{}).n||'');msg=corner?'Ahora toca la esquina de abajo a la derecha '+what+'.':'Toca la esquina de arriba a la izquierda '+what+'.'}
       c.innerHTML=`<div class="btns" style="margin-top:0"><button class="btn small" data-mnew>+ Estante ${nextN(t)}</button><button class="btn small ghost" data-mdoor>${t.door?'Mover la entrada':'Poner la entrada'}</button>${mode?'<button class="btn small ghost" data-mcancel>Cancelar</button>':''}<button class="btn small ghost" data-done>Listo</button></div>
         <p class="note" id="mstep"><b>${esc(msg)}</b></p>
-        ${cur&&!mode?`<div class="scard" style="margin:6px 0"><h3>Estante ${cur.n}</h3><p class="note" style="margin:2px 0 0">El número ${cur.n} es su referencia y no cambia.</p><div class="field"><label for="shn">Nombre (opcional)</label><input id="shn" value="${esc(cur.name||'')}" placeholder="Ej. Neveras, Pasillo de la leche"></div><div class="btns"><button class="btn small" data-shsave>Guardar nombre</button><button class="btn small ghost" data-shmove>Volver a dibujar</button><button class="btn small danger" data-shdel>Eliminar</button></div></div>`:''}
+        ${cur&&!mode?`<div class="scard" style="margin:6px 0"><h3>Estante ${cur.n}</h3><p class="note" style="margin:2px 0 0">El número ${cur.n} es su referencia y no cambia.</p><div class="field"><label for="shn">Nombre (opcional)</label><input id="shn" value="${esc(cur.name||'')}" placeholder="Ej. Neveras, Pasillo de la leche"></div><div class="btns"><button class="btn small" data-shsave>Guardar nombre</button><button class="btn small ghost" data-shmv>Mover</button><button class="btn small ghost" data-shmove>Cambiar tamaño</button><button class="btn small danger" data-shdel>Eliminar</button></div><div class="btns" style="margin-top:6px"><span class="note" style="align-self:center">Mover un paso</span><button class="mini" data-nudge="-1,0" aria-label="Izquierda">←</button><button class="mini" data-nudge="0,-1" aria-label="Arriba">↑</button><button class="mini" data-nudge="0,1" aria-label="Abajo">↓</button><button class="mini" data-nudge="1,0" aria-label="Derecha">→</button></div></div>`:''}
         <div class="btns" style="margin-top:4px"><span class="note" style="align-self:center">Tamaño del plano</span><button class="mini" data-gs="c-">− ancho</button><button class="mini" data-gs="c+">+ ancho</button><button class="mini" data-gs="r-">− largo</button><button class="mini" data-gs="r+">+ largo</button></div>`;
     }else if(!c.querySelector('#mq'))c.innerHTML=`<div class="search"><input id="mq" type="search" placeholder="¿Dónde está…?" value="${esc(q)}" autocomplete="off" aria-label="Buscar producto en el mapa"></div>`;
     const map=sh.querySelector('#map'),cols=t.cols||8,rows=t.rows||10;
@@ -653,14 +661,18 @@ function mapSheet(sid,o){
     const mc=g1('[data-mcancel]');if(mc)mc.onclick=()=>{mode=null;corner=null;draw()};
     const dn=g1('[data-done]');if(dn)dn.onclick=()=>{edit=false;sel=null;mode=null;corner=null;draw()};
     const ss=g1('[data-shsave]');if(ss)ss.onclick=()=>{const tt=clone(t);tt.shelves.find(x=>x.id===sel).name=g1('#shn').value.trim();updTienda(sid,tt);toast('Guardado');draw()};
+    const mv=g1('[data-shmv]');if(mv)mv.onclick=()=>{mode='move:'+sel;corner=null;draw()};
+    sh.querySelectorAll('[data-nudge]').forEach(b=>b.onclick=()=>{const [dx,dy]=b.dataset.nudge.split(',').map(Number);const tt=clone(t),sx=tt.shelves.find(z=>z.id===sel);if(!sx)return;
+      const r={x:sx.x+dx,y:sx.y+dy,w:sx.w,h:sx.h},err=clash(tt,r,sx.id);if(err){toast(err);return}Object.assign(sx,r);updTienda(sid,tt);draw()});
     const sm=g1('[data-shmove]');if(sm)sm.onclick=()=>{mode='draw:'+sel;corner=null;draw()};
     const sd=g1('[data-shdel]');if(sd)sd.onclick=async()=>{const x=t.shelves.find(y=>y.id===sel);const k=spotKey(sid,t);const n=Object.values(S.products).filter(p=>p.spot&&p.spot[k]===x.id).length;
       if(await askConfirm('Eliminar el estante '+x.n,(n?n+' productos se quedarán sin estante en esta tienda. ':'')+'El número '+x.n+' no se volverá a usar aquí.')){const tt=clone(tienda(S.stores[sid]));tt.maxN=Math.max(tt.maxN||0,x.n,nextN(tt)-1);tt.shelves=tt.shelves.filter(y=>y.id!==x.id);updTienda(sid,tt)}
       mapSheet(sid,{edit:true})};
     sh.querySelectorAll('[data-gs]').forEach(b=>b.onclick=()=>{const tt=clone(t),k=b.dataset.gs;tt.cols=tt.cols||8;tt.rows=tt.rows||10;
       if(k==='c+')tt.cols=Math.min(16,tt.cols+1);if(k==='c-')tt.cols=Math.max(3,tt.cols-1);if(k==='r+')tt.rows=Math.min(24,tt.rows+1);if(k==='r-')tt.rows=Math.max(3,tt.rows-1);
-      const fit=x=>{if(!x||x.x==null)return;x.x=Math.min(x.x,tt.cols);x.y=Math.min(x.y,tt.rows);x.w=Math.max(1,Math.min(x.w,tt.cols-x.x+1));x.h=Math.max(1,Math.min(x.h,tt.rows-x.y+1))};
-      (tt.shelves||[]).forEach(fit);fit(tt.door);updTienda(sid,tt);draw()});
+      const out=(tt.shelves||[]).filter(x=>x.x!=null).concat(tt.door?[tt.door]:[]).some(x=>x.x+x.w-1>tt.cols||x.y+x.h-1>tt.rows);
+      if(out){toast('No se puede hacer más pequeño: hay estantes en el borde. Muévelos antes.');return}
+      updTienda(sid,tt);draw()});
     sh.querySelectorAll('[data-medit]').forEach(b=>b.onclick=()=>{edit=true;pick=null;draw()});
     const as=g1('[data-assign]');if(as)as.onclick=()=>assignSheet(sid,t.id,as.dataset.assign);
     const mq=g1('#mq');if(mq)mq.oninput=e=>{q=e.target.value;pick=null;draw()};
@@ -670,8 +682,13 @@ function mapSheet(sid,o){
     if(edit&&mode&&(cell||blk)){
       const t=T(),map=sh.querySelector('#map').getBoundingClientRect(),cols=t.cols||8,rows=t.rows||10;
       const x=cell?+cell.dataset.cx:Math.max(1,Math.min(cols,Math.floor((e.clientX-map.left)/map.width*cols)+1)),y=cell?+cell.dataset.cy:Math.max(1,Math.min(rows,Math.floor((e.clientY-map.top)/map.height*rows)+1));
-      if(!corner){corner={x,y};draw();return}
+      const except=mode==='door'?'door':mode.startsWith('draw:')||mode.startsWith('move:')?mode.slice(5):null;
+      if(mode.startsWith('move:')){const tt=clone(t),sx=(tt.shelves||[]).find(z=>z.id===except);if(!sx){mode=null;draw();return}
+        const r={x,y,w:sx.w,h:sx.h},err=clash(tt,r,except);if(err){toast(err);return}
+        Object.assign(sx,r);sel=sx.id;mode=null;updTienda(sid,tt);draw();return}
+      if(!corner){const err=clash(t,{x,y,w:1,h:1},except);if(err){toast(err);return}corner={x,y};draw();return}
       const r={x:Math.min(x,corner.x),y:Math.min(y,corner.y),w:Math.abs(x-corner.x)+1,h:Math.abs(y-corner.y)+1};
+      const err=clash(t,r,except);if(err){toast(err);corner=null;draw();return}
       const tt=clone(t);tt.shelves=tt.shelves||[];
       if(mode==='new'){const id='e'+uid();tt.shelves.push(Object.assign({id,n:nextN(tt),name:''},r));sel=id;toast('Estante '+nextN(t)+' creado')}
       else if(mode==='door')tt.door=r;
