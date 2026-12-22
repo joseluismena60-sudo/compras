@@ -159,6 +159,9 @@ nav.tabs button[aria-current=page] svg{color:var(--band)}
 .banner{background:var(--accsoft);border-radius:12px;padding:10px 14px;margin-top:12px;font-size:14px}
 .pill{font-size:12px;font-weight:600;border-radius:6px;padding:1px 6px;background:var(--accsoft);color:light-dark(#b34f00,#ffa45c);margin-left:6px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.row .main{min-width:0}
+#listChips{padding-bottom:0}
+#listChips .chip[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
 </style>
 </head>
 <body>
@@ -166,6 +169,7 @@ nav.tabs button[aria-current=page] svg{color:var(--band)}
 
 <main class="wrap">
   <section class="view on" id="v-lista">
+    <div class="chips" id="listChips"></div>
     <div class="chips" id="storeChips"></div>
     <div class="search"><input id="addq" type="search" placeholder="Añadir a la lista…" autocomplete="off" aria-label="Añadir producto a la lista"><div class="drop" id="adddrop" hidden></div></div>
     <div id="listBody"></div>

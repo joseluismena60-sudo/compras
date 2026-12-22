@@ -18,10 +18,10 @@ const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''
 
 import {initializeApp} from 'firebase/app';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,onAuthStateChanged,signOut} from 'firebase/auth';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,updateDoc,deleteDoc,getDoc,onSnapshot,writeBatch,arrayUnion} from 'firebase/firestore';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,updateDoc,deleteDoc,getDoc,onSnapshot,writeBatch,arrayUnion,deleteField} from 'firebase/firestore';
 import {firebaseConfig} from './firebase-config.js';
 
-const S={products:{},stores:{},config:{shopDay:6},hogar:null,view:'lista',filter:'all',mode:'loading'};
+const S={extras:{},lv:'week',products:{},stores:{},config:{shopDay:6},hogar:null,view:'lista',filter:'all',mode:'loading'};
 const app=initializeApp(firebaseConfig);
 const auth=getAuth(app);
 const fs=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
@@ -43,6 +43,7 @@ const upd=(p,ch)=>save('products',p.id,Object.assign(clone(p),ch));
 const updStore=(s,ch)=>save('stores',s.id,Object.assign(clone(s),ch));
 
 function startDb(){
+  try{S.lv=localStorage.getItem('compras-lv')||'week'}catch(e){}
   unsubs.forEach(u=>u());unsubs=[];
   const got={p:0,s:0};
   const timer=setTimeout(()=>{if(S.mode==='loading'){S.mode='slow';render()}},10000);
@@ -50,6 +51,7 @@ function startDb(){
   const err=e=>{console.error(e);clearTimeout(timer);S.mode='error';render()};
   const take=(key,flag)=>snap=>{const o={};snap.docs.forEach(d=>{o[d.id]=Object.assign({},d.data(),{id:d.id})});if(key==='products'){if(!firstProducts){const nw=Object.values(o).filter(p=>{const old=S.products[p.id];return isNewFromOther(p)&&(!old||old.addedAt!==p.addedAt)});notifyNew(nw)}firstProducts=false}S[key]=o;if(!snap.metadata.fromCache)got[flag]=1;else if(S.mode==='loading'&&snap.size)S.mode='cache';done();render()};
   unsubs.push(onSnapshot(collection(fs,'hogares',H,'products'),{includeMetadataChanges:true},take('products','p'),err));
+  unsubs.push(onSnapshot(collection(fs,'hogares',H,'extras'),snap=>{const o={};snap.docs.forEach(d=>{o[d.id]=Object.assign({},d.data(),{id:d.id})});S.extras=o;S.xLoaded=true;render()},e=>console.error(e)));
   unsubs.push(onSnapshot(collection(fs,'hogares',H,'stores'),{includeMetadataChanges:true},take('stores','s'),err));
   unsubs.push(onSnapshot(doc(fs,'hogares',H),s=>{if(s.exists()){const d=s.data();S.hogar=d;S.config={shopDay:d.shopDay==null?6:d.shopDay};render();maybeMigrate()}},err));
 }
@@ -266,9 +268,12 @@ async function maybeMigrate(){
 function suggestWeeks(p){const d=+p.days||0;return Math.min(4,Math.max(1,Math.round(d/14)))}
 
 /* ---------- render ---------- */
-function render(){renderTop();renderChips();renderList();renderProds();renderSuper();renderCfg()}
+function render(){if(S.xLoaded&&S.lv!=='week'&&!S.extras[S.lv])S.lv='week';renderLv();renderTop();renderChips();renderList();renderProds();renderSuper();renderCfg()}
 
 function renderTop(){
+  const X=S.extras[S.lv];
+  if(X){const its=Object.values(X.items||{}),got=its.filter(i=>i.got).length;
+    $('#top').innerHTML=`<h1>${esc(X.name||'Lista extraordinaria')}</h1><div class="sub">Lista extraordinaria, aparte de la semanal</div><div class="bar"><i style="width:${its.length?Math.round(got/its.length*100):0}%"></i></div><div class="prog">${got} de ${its.length} en el carro</div>`;return}
   const shop=shopDate(),t=today(),eve=add(shop,-1);
   const items=Object.values(S.products).map(p=>[p,status(p)]).filter(x=>x[1].in);
   const got=items.filter(x=>x[1].got).length;
@@ -287,7 +292,14 @@ function renderTop(){
    <div class="prog">${got} de ${items.length} en el carro</div>`;
 }
 
+function renderLv(){
+  const xs=Object.values(S.extras).sort((a,b)=>String(a.created||'').localeCompare(String(b.created||''))||String(a.name).localeCompare(b.name));
+  const pend=x=>Object.values(x.items||{}).filter(i=>!i.got).length;
+  $('#listChips').innerHTML=`<button class="chip" data-act="lv" data-id="week" aria-pressed="${S.lv==='week'}">Semanal</button>`+xs.map(x=>`<button class="chip xchip" data-act="lv" data-id="${esc(x.id)}" aria-pressed="${S.lv===x.id}">${esc(x.name)} · ${pend(x)}</button>`).join('')+`<button class="chip" data-act="xnew">+ Extraordinaria</button>`;
+  $('#addq').placeholder=S.lv==='week'?'Añadir a la lista…':'Añadir a «'+(S.extras[S.lv]||{}).name+'»…';
+}
 function renderChips(){
+  $('#storeChips').style.display=S.lv==='week'?'':'none';if(S.lv!=='week')return;
   const items=Object.values(S.products).filter(p=>status(p).in);
   const cnt={};items.forEach(p=>{const s=storeOf(p);cnt[s]=(cnt[s]||0)+1});
   if(S.filter!=='all'&&!S.stores[S.filter]&&S.filter!=='none')S.filter='all';
@@ -306,7 +318,29 @@ function rowHtml(p,st,sid,here){
   </div>`;
 }
 
+function xItemInfo(it){const p=it.pid&&S.products[it.pid];const sid=p?storeOf(p):(S.stores[it.store]?it.store:'none');return{p,sid,name:p?p.name:it.name}}
+function renderExtra(X){
+  document.querySelector('#v-lista .search').hidden=false;
+  const its=Object.entries(X.items||{}).map(([iid,it])=>Object.assign({iid},it,xItemInfo(it)));
+  let h='';
+  if(!its.length)h+=`<div class="empty">Lista vacía. Escribe arriba lo que quieras comprar: puedes elegir un producto que ya tienes o poner cualquier cosa.</div>`;
+  const groups={};its.forEach(i=>{(groups[i.sid]=groups[i.sid]||[]).push(i)});
+  storeList().map(s=>s.id).concat('none').forEach(sid=>{const g=groups[sid];if(!g)return;const s=S.stores[sid];
+    const pl=i=>i.p?place(i.p,sid):{ci:99999,si:99999,cat:'Sin estante',shelf:''};
+    g.sort((a,b)=>{const pa=pl(a),pb=pl(b);return pa.ci-pb.ci||pa.si-pb.si||String(a.name).localeCompare(b.name)});
+    const pend=g.filter(i=>!i.got),cart=g.filter(i=>i.got),cn={};pend.forEach(i=>{const k=pl(i).cat;cn[k]=(cn[k]||0)+1});
+    h+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Otras cosas')}<small>${pend.length?pend.length+' por coger':'todo cogido'}</small></h2>`;
+    const hs={},row=i=>`<div class="row ${i.got?'got':''}"><button class="tick" data-act="xtick" data-id="${esc(X.id)}" data-i="${esc(i.iid)}" aria-label="${i.got?'Desmarcar':'Marcar comprado'} ${esc(i.name)}"><span>${i.got?'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>':''}</span></button>${i.p?thumb(i.p):''}<div class="main"><b>${esc(i.name)}</b>${i.p&&i.p.note?`<small>${esc(i.p.note)}</small>`:''}</div><div class="side"><button class="mini" data-act="xrm" data-id="${esc(X.id)}" data-i="${esc(i.iid)}" aria-label="Quitar ${esc(i.name)}">✕</button></div></div>`;
+    pend.forEach(i=>{h+=(i.p?heads(pl(i),hs,cn,null):'')+row(i)});
+    if(cart.length){h+=`<div class="cat">En el carro · ${cart.length}</div>`;cart.forEach(i=>{h+=row(i)})}
+    h+='</div>'});
+  h+=`<div class="btns"><button class="btn ghost" data-act="xren" data-id="${esc(X.id)}">Renombrar</button><button class="btn ${its.length&&its.every(i=>i.got)?'':'ghost'}" data-act="xdrop" data-id="${esc(X.id)}">${its.length&&its.every(i=>i.got)?'Terminar y borrar la lista':'Borrar la lista'}</button></div>
+    <p class="note">Esta lista es independiente de la semanal: lo que marques aquí no cambia la semanal ni la cuenta de días de los productos.</p>`;
+  $('#listBody').innerHTML=h;
+}
 function renderList(){
+  const X=S.extras[S.lv];if(X){renderExtra(X);return}
+  if(S.lv!=='week'){$('#listBody').innerHTML='<div class="empty">Cargando…</div>';return}
   const all=Object.values(S.products);
   if(!all.length){
     $('#listBody').innerHTML=S.mode==='loading'?'<div class="empty">Cargando…</div>':`<div class="empty">Aún no tienes productos.<div class="btns" style="justify-content:center"><button class="btn" data-act="newprod">Añadir el primero</button></div></div>`;
@@ -719,12 +753,20 @@ function tick(p){
   upd(p,{gotFor:shopI,prevLast:p.last||null,prevWant:!!p.want,prevSnooze:p.snooze||null,last:iso(today()),want:false,snooze:null});
 }
 
+function xSet(X,iid,val){const items=Object.assign({},X.items||{});if(val)items[iid]=val;else delete items[iid];S.extras[X.id]=Object.assign({},X,{items});render();
+  updateDoc(doc(fs,'hogares',H,'extras',X.id),{['items.'+iid]:val||deleteField()}).catch(fail)}
 async function act(el){
   const a=el.dataset.act,id=el.dataset.id,p=S.products[id],s=S.stores[id];
   const ci=+el.dataset.c,si=+el.dataset.s;
   switch(a){
     case 'close':updateDoc(doc(fs,'hogares',H),{closedFor:iso(shopDate())}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:iso(shopDate())});render();window.scrollTo(0,0);toast('Lista finalizada');break;
     case 'reopen':updateDoc(doc(fs,'hogares',H),{closedFor:null}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:null});render();break;
+    case 'lv':S.lv=id;try{localStorage.setItem('compras-lv',id)}catch(e){}window.scrollTo(0,0);render();break;
+    case 'xnew':{const n=await askText('Nueva lista extraordinaria','','Ej. Cena de Nochevieja');if(n){const xid='x'+uid();const body={name:n,created:new Date().toISOString(),items:{}};S.extras[xid]=Object.assign({id:xid},body);S.lv=xid;render();setDoc(doc(fs,'hogares',H,'extras',xid),body).catch(fail);setTimeout(()=>$('#addq').focus(),50)}break}
+    case 'xtick':{const X=S.extras[id],it=X&&(X.items||{})[el.dataset.i];if(it)xSet(X,el.dataset.i,Object.assign({},it,{got:!it.got}));break}
+    case 'xrm':{const X=S.extras[id];if(X)xSet(X,el.dataset.i,null);break}
+    case 'xren':{const X=S.extras[id];if(!X)break;const n=await askText('Nombre de la lista',X.name);if(n){S.extras[id]=Object.assign({},X,{name:n});render();updateDoc(doc(fs,'hogares',H,'extras',id),{name:n}).catch(fail)}break}
+    case 'xdrop':{const X=S.extras[id];if(!X)break;if(await askConfirm('Borrar «'+X.name+'»','Se borra esta lista extraordinaria. Tus productos y la lista semanal no cambian.','Borrar')){delete S.extras[id];S.lv='week';render();deleteDoc(doc(fs,'hogares',H,'extras',id)).catch(fail)}break}
     case 'filter':S.filter=id;renderChips();renderList();break;
     case 'tick':p&&tick(p);break;
     case 'item':p&&itemSheet(p);break;
@@ -768,12 +810,21 @@ function renderDrop(){
   const raw=addq.value.trim(),q=norm(raw);
   if(!q){drop.hidden=true;return}
   const m=Object.values(S.products).filter(p=>norm(p.name).includes(q)).slice(0,6);
+  const X=S.extras[S.lv];
+  if(X){const inX=pid=>Object.values(X.items||{}).some(i=>i.pid===pid);
+    drop.innerHTML=m.map(p=>{const s=S.stores[storeOf(p)];return `<button data-add="${esc(p.id)}"><span>${esc(p.name)}</span><small>${inX(p.id)?'ya en esta lista':(s?esc(s.name):'')}</small></button>`}).join('')+(m.some(p=>key(p.name)===key(raw))?'':`<button data-create="1"><span>Añadir «${esc(raw)}»</span><small>solo en esta lista</small></button>`);
+    drop.hidden=false;return}
   drop.innerHTML=m.map(p=>{const st=status(p);const s=S.stores[storeOf(p)];return `<button data-add="${esc(p.id)}"><span>${esc(p.name)}</span><small>${st.in?'ya en la lista':(s?esc(s.name):'')}</small></button>`}).join('')+(dupOf(raw)?'':`<button data-create="1"><span>Crear «${esc(raw)}»</span></button>`);
   drop.hidden=false;
 }
 addq.addEventListener('input',renderDrop);addq.addEventListener('focus',renderDrop);
 drop.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  const X=S.extras[S.lv];
+  if(X){const raw=addq.value.trim().replace(/\s+/g,' ');
+    if(b.dataset.add){const p=S.products[b.dataset.add];if(p&&!Object.values(X.items||{}).some(i=>i.pid===p.id))xSet(X,'i'+uid(),{pid:p.id,name:p.name,got:false});}
+    else if(raw){const dupe=Object.values(X.items||{}).some(i=>!i.pid&&key(i.name)===key(raw));if(!dupe)xSet(X,'i'+uid(),{name:raw,got:false,store:null})}
+    addq.value='';drop.hidden=true;addq.focus();return}
   if(b.dataset.add){const p=S.products[b.dataset.add];if(p&&!status(p).in){upd(p,wantCh());toast(p.name+' añadido')}}
   else productSheet(null,{name:addq.value.trim(),want:true});
   addq.value='';drop.hidden=true;S.addOpen=false;
