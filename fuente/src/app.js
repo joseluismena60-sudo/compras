@@ -322,15 +322,15 @@ function xItemInfo(it){const p=it.pid&&S.products[it.pid];const sid=p?storeOf(p)
 function renderExtra(X){
   document.querySelector('#v-lista .search').hidden=false;
   const its=Object.entries(X.items||{}).map(([iid,it])=>Object.assign({iid},it,xItemInfo(it)));
-  let h='';
-  if(!its.length)h+=`<div class="empty">Lista vacía. Escribe arriba lo que quieras comprar: puedes elegir un producto que ya tienes o poner cualquier cosa.</div>`;
+  let h=`<div class="btns" style="margin-top:0"><button class="btn small" data-act="xpick" data-id="${esc(X.id)}">Elegir de mis productos</button><button class="btn small ghost" data-act="xfree" data-id="${esc(X.id)}">+ Producto nuevo</button></div>`;
+  if(!its.length)h+=`<div class="empty">Lista vacía. Elige productos que ya tienes o añade uno nuevo solo para esta lista.</div>`;
   const groups={};its.forEach(i=>{(groups[i.sid]=groups[i.sid]||[]).push(i)});
   storeList().map(s=>s.id).concat('none').forEach(sid=>{const g=groups[sid];if(!g)return;const s=S.stores[sid];
     const pl=i=>i.p?place(i.p,sid):{ci:99999,si:99999,cat:'Sin estante',shelf:''};
     g.sort((a,b)=>{const pa=pl(a),pb=pl(b);return pa.ci-pb.ci||pa.si-pb.si||String(a.name).localeCompare(b.name)});
     const pend=g.filter(i=>!i.got),cart=g.filter(i=>i.got),cn={};pend.forEach(i=>{const k=pl(i).cat;cn[k]=(cn[k]||0)+1});
     h+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Otras cosas')}<small>${pend.length?pend.length+' por coger':'todo cogido'}</small></h2>`;
-    const hs={},row=i=>`<div class="row ${i.got?'got':''}"><button class="tick" data-act="xtick" data-id="${esc(X.id)}" data-i="${esc(i.iid)}" aria-label="${i.got?'Desmarcar':'Marcar comprado'} ${esc(i.name)}"><span>${i.got?'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>':''}</span></button>${i.p?thumb(i.p):''}<div class="main"><b>${esc(i.name)}</b>${i.p&&i.p.note?`<small>${esc(i.p.note)}</small>`:''}</div><div class="side"><button class="mini" data-act="xrm" data-id="${esc(X.id)}" data-i="${esc(i.iid)}" aria-label="Quitar ${esc(i.name)}">✕</button></div></div>`;
+    const hs={},row=i=>`<div class="row ${i.got?'got':''}"><button class="tick" data-act="xtick" data-id="${esc(X.id)}" data-i="${esc(i.iid)}" aria-label="${i.got?'Desmarcar':'Marcar comprado'} ${esc(i.name)}"><span>${i.got?'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>':''}</span></button>${i.p?thumb(i.p):''}<div class="main"><b>${esc(i.name)}</b>${(i.p?i.p.note:i.note)?`<small>${esc(i.p?i.p.note:i.note)}</small>`:''}</div><div class="side"><button class="mini" data-act="xrm" data-id="${esc(X.id)}" data-i="${esc(i.iid)}" aria-label="Quitar ${esc(i.name)}">✕</button></div></div>`;
     pend.forEach(i=>{h+=(i.p?heads(pl(i),hs,cn,null):'')+row(i)});
     if(cart.length){h+=`<div class="cat">En el carro · ${cart.length}</div>`;cart.forEach(i=>{h+=row(i)})}
     h+='</div>'});
@@ -755,6 +755,29 @@ function tick(p){
 
 function xSet(X,iid,val){const items=Object.assign({},X.items||{});if(val)items[iid]=val;else delete items[iid];S.extras[X.id]=Object.assign({},X,{items});render();
   updateDoc(doc(fs,'hogares',H,'extras',X.id),{['items.'+iid]:val||deleteField()}).catch(fail)}
+function xPickSheet(xid){let q='';
+  const sh=openSheet(`<h2>Elegir de mis productos</h2><p class="note">Marca lo que quieres en esta lista. No cambia la lista semanal.</p>
+    <div class="search"><input id="xpq" type="search" placeholder="Buscar producto…" autocomplete="off" aria-label="Buscar producto"></div><div id="xpl"></div>
+    <div class="btns"><button class="btn" data-x>Listo</button></div>`);
+  const draw=()=>{const X=S.extras[xid];if(!X){closeSheet();return}const inX={};Object.entries(X.items||{}).forEach(([iid,i])=>{if(i.pid)inX[i.pid]=iid});
+    const ps=Object.values(S.products).filter(p=>!q||norm(p.name).includes(norm(q))).sort((a,b)=>catIdx(a)-catIdx(b)||String(a.name).localeCompare(b.name));
+    let h='',lc=null;ps.forEach(p=>{const c=catOf(p),cn=c?c.name:'Sin categoría';if(cn!==lc){lc=cn;h+=`<div class="cat">${esc(cn)}</div>`}const s=S.stores[storeOf(p)];
+      h+=`<label class="check asrow"><input type="checkbox" data-xp="${esc(p.id)}" ${inX[p.id]?'checked':''}> <span><b>${esc(p.name)}</b>${s?` <span class="note">${esc(s.name)}</span>`:''}</span></label>`});
+    sh.querySelector('#xpl').innerHTML=h||'<p class="note">No hay productos así.</p>'};
+  sh.querySelector('#xpq').oninput=e=>{q=e.target.value;draw()};
+  sh.addEventListener('change',e=>{const c=e.target.closest('[data-xp]');if(!c)return;const X=S.extras[xid];if(!X)return;const p=S.products[c.dataset.xp];
+    const cur=Object.entries(X.items||{}).find(([,i])=>i.pid===p.id);
+    if(c.checked&&!cur)xSet(X,'i'+uid(),{pid:p.id,name:p.name,got:false});else if(!c.checked&&cur)xSet(X,cur[0],null)});
+  sh.querySelector('[data-x]').onclick=closeSheet;draw()}
+function xFreeSheet(xid){
+  const sh=openSheet(`<h2>Producto nuevo</h2><p class="note">Solo para esta lista: no se guarda en tus productos ni afecta a nada más.</p><form>
+    <div class="field"><label for="xfn">Nombre</label><input id="xfn" required autofocus></div>
+    <div class="field"><label for="xfs">Súper (opcional)</label><select id="xfs">${storeOptions('',true)}</select></div>
+    <div class="field"><label for="xfo">Nota (cantidad, marca…)</label><input id="xfo"></div>
+    <div class="btns"><button class="btn" type="submit">Añadir</button><button class="btn ghost" type="button" data-x>Cancelar</button></div></form>`);
+  sh.querySelector('[data-x]').onclick=closeSheet;
+  sh.querySelector('form').onsubmit=e=>{e.preventDefault();const X=S.extras[xid];const n=sh.querySelector('#xfn').value.trim().replace(/\s+/g,' ');if(!X||!n)return;
+    xSet(X,'i'+uid(),{name:n,got:false,store:sh.querySelector('#xfs').value||null,note:sh.querySelector('#xfo').value.trim()});closeSheet();toast(n+' añadido')}}
 async function act(el){
   const a=el.dataset.act,id=el.dataset.id,p=S.products[id],s=S.stores[id];
   const ci=+el.dataset.c,si=+el.dataset.s;
@@ -763,6 +786,8 @@ async function act(el){
     case 'reopen':updateDoc(doc(fs,'hogares',H),{closedFor:null}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:null});render();break;
     case 'lv':S.lv=id;try{localStorage.setItem('compras-lv',id)}catch(e){}window.scrollTo(0,0);render();break;
     case 'xnew':{const n=await askText('Nueva lista extraordinaria','','Ej. Cena de Nochevieja');if(n){const xid='x'+uid();const body={name:n,created:new Date().toISOString(),items:{}};S.extras[xid]=Object.assign({id:xid},body);S.lv=xid;render();setDoc(doc(fs,'hogares',H,'extras',xid),body).catch(fail);setTimeout(()=>$('#addq').focus(),50)}break}
+    case 'xpick':xPickSheet(id);break;
+    case 'xfree':xFreeSheet(id);break;
     case 'xtick':{const X=S.extras[id],it=X&&(X.items||{})[el.dataset.i];if(it)xSet(X,el.dataset.i,Object.assign({},it,{got:!it.got}));break}
     case 'xrm':{const X=S.extras[id];if(X)xSet(X,el.dataset.i,null);break}
     case 'xren':{const X=S.extras[id];if(!X)break;const n=await askText('Nombre de la lista',X.name);if(n){S.extras[id]=Object.assign({},X,{name:n});render();updateDoc(doc(fs,'hogares',H,'extras',id),{name:n}).catch(fail)}break}
