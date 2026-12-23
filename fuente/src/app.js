@@ -545,7 +545,7 @@ function productSheet(p,preset){
         <div class="btns">${isNew&&!status(dup).in?'<button class="btn" data-dw>Añadir el que ya tengo a la lista</button>':''}<button class="btn ghost" data-de>Abrir el que ya tengo</button><button class="btn ghost" data-dx>Volver</button></div>`);
       const dw=d2.querySelector('[data-dw]');if(dw)dw.onclick=()=>{closeSheet();upd(dup,wantCh());toast(dup.name+' añadido a la lista')};
       d2.querySelector('[data-de]').onclick=()=>productSheet(S.products[dup.id]);
-      d2.querySelector('[data-dx]').onclick=()=>productSheet(isNew?null:S.products[p.id],isNew?{name,want:wantIt}:undefined);
+      d2.querySelector('[data-dx]').onclick=()=>productSheet(isNew?null:S.products[p.id],isNew?{name,want:wantIt,onSaved:preset&&preset.onSaved}:undefined);
       return;
     }
     p.name=name;p.days=Math.max(0,parseInt(pd.value,10)||0);p.store=sh.querySelector('#ps').value;
@@ -559,7 +559,7 @@ function productSheet(p,preset){
     Object.entries(spots).forEach(([k,v])=>{if(v&&S.stores[k.split(':')[0]])p.spot[k]=v});
     if(isNew){p.want=!!(sh.querySelector('#pw')&&sh.querySelector('#pw').checked);if(p.want)Object.assign(p,wantCh());p.created=iso(today())}
     else if(S.products[p.id]&&S.products[p.id].last!==p.last)p.snooze=null;
-    closeSheet();save('products',p.id,p);toast(isNew?'Producto creado':'Guardado');
+    closeSheet();save('products',p.id,p);toast(isNew?'Producto creado':'Guardado');if(isNew&&preset&&preset.onSaved)preset.onSaved(S.products[p.id]);
   };
 }
 
@@ -755,6 +755,8 @@ function tick(p){
 
 function xSet(X,iid,val){const items=Object.assign({},X.items||{});if(val)items[iid]=val;else delete items[iid];S.extras[X.id]=Object.assign({},X,{items});render();
   updateDoc(doc(fs,'hogares',H,'extras',X.id),{['items.'+iid]:val||deleteField()}).catch(fail)}
+function xAddPid(xid,p){const X=S.extras[xid];if(X&&p&&!Object.values(X.items||{}).some(i=>i.pid===p.id))xSet(X,'i'+uid(),{pid:p.id,name:p.name,got:false})}
+function xCreateProduct(xid,name){productSheet(null,{name,onSaved:p=>{xAddPid(xid,p);toast(p.name+' guardado en tus productos y añadido a la lista')}})}
 function xPickSheet(xid){let q='';
   const sh=openSheet(`<h2>Elegir de mis productos</h2><p class="note">Marca lo que quieres en esta lista. No cambia la lista semanal.</p>
     <div class="search"><input id="xpq" type="search" placeholder="Buscar producto…" autocomplete="off" aria-label="Buscar producto"></div><div id="xpl"></div>
@@ -763,7 +765,9 @@ function xPickSheet(xid){let q='';
     const ps=Object.values(S.products).filter(p=>!q||norm(p.name).includes(norm(q))).sort((a,b)=>catIdx(a)-catIdx(b)||String(a.name).localeCompare(b.name));
     let h='',lc=null;ps.forEach(p=>{const c=catOf(p),cn=c?c.name:'Sin categoría';if(cn!==lc){lc=cn;h+=`<div class="cat">${esc(cn)}</div>`}const s=S.stores[storeOf(p)];
       h+=`<label class="check asrow"><input type="checkbox" data-xp="${esc(p.id)}" ${inX[p.id]?'checked':''}> <span><b>${esc(p.name)}</b>${s?` <span class="note">${esc(s.name)}</span>`:''}</span></label>`});
-    sh.querySelector('#xpl').innerHTML=h||'<p class="note">No hay productos así.</p>'};
+    const raw=q.trim();if(raw&&!dupOf(raw))h+=`<div class="btns"><button class="btn small" data-xcreate>Guardar «${esc(raw)}» en mis productos y añadirlo</button></div>`;
+    sh.querySelector('#xpl').innerHTML=h||'<p class="note">No hay productos así.</p>';
+    const xc=sh.querySelector('[data-xcreate]');if(xc)xc.onclick=()=>xCreateProduct(xid,raw)};
   sh.querySelector('#xpq').oninput=e=>{q=e.target.value;draw()};
   sh.addEventListener('change',e=>{const c=e.target.closest('[data-xp]');if(!c)return;const X=S.extras[xid];if(!X)return;const p=S.products[c.dataset.xp];
     const cur=Object.entries(X.items||{}).find(([,i])=>i.pid===p.id);
@@ -774,9 +778,11 @@ function xFreeSheet(xid){
     <div class="field"><label for="xfn">Nombre</label><input id="xfn" required autofocus></div>
     <div class="field"><label for="xfs">Súper (opcional)</label><select id="xfs">${storeOptions('',true)}</select></div>
     <div class="field"><label for="xfo">Nota (cantidad, marca…)</label><input id="xfo"></div>
+    <label class="check"><input type="checkbox" id="xfsave"> Guardarlo también en mis productos</label>
     <div class="btns"><button class="btn" type="submit">Añadir</button><button class="btn ghost" type="button" data-x>Cancelar</button></div></form>`);
   sh.querySelector('[data-x]').onclick=closeSheet;
   sh.querySelector('form').onsubmit=e=>{e.preventDefault();const X=S.extras[xid];const n=sh.querySelector('#xfn').value.trim().replace(/\s+/g,' ');if(!X||!n)return;
+    if(sh.querySelector('#xfsave').checked){const d=dupOf(n);if(d){closeSheet();xAddPid(xid,d);toast('Ya tenías «'+d.name+'» en tus productos: añadido a la lista');return}xCreateProduct(xid,n);return}
     xSet(X,'i'+uid(),{name:n,got:false,store:sh.querySelector('#xfs').value||null,note:sh.querySelector('#xfo').value.trim()});closeSheet();toast(n+' añadido')}}
 async function act(el){
   const a=el.dataset.act,id=el.dataset.id,p=S.products[id],s=S.stores[id];
@@ -837,7 +843,7 @@ function renderDrop(){
   const m=Object.values(S.products).filter(p=>norm(p.name).includes(q)).slice(0,6);
   const X=S.extras[S.lv];
   if(X){const inX=pid=>Object.values(X.items||{}).some(i=>i.pid===pid);
-    drop.innerHTML=m.map(p=>{const s=S.stores[storeOf(p)];return `<button data-add="${esc(p.id)}"><span>${esc(p.name)}</span><small>${inX(p.id)?'ya en esta lista':(s?esc(s.name):'')}</small></button>`}).join('')+(m.some(p=>key(p.name)===key(raw))?'':`<button data-create="1"><span>Añadir «${esc(raw)}»</span><small>solo en esta lista</small></button>`);
+    drop.innerHTML=m.map(p=>{const s=S.stores[storeOf(p)];return `<button data-add="${esc(p.id)}"><span>${esc(p.name)}</span><small>${inX(p.id)?'ya en esta lista':(s?esc(s.name):'')}</small></button>`}).join('')+(m.some(p=>key(p.name)===key(raw))?'':`<button data-create="1"><span>Añadir «${esc(raw)}»</span><small>solo en esta lista</small></button><button data-xsave="1"><span>Guardar «${esc(raw)}» en mis productos</span><small>y añadirlo</small></button>`);
     drop.hidden=false;return}
   drop.innerHTML=m.map(p=>{const st=status(p);const s=S.stores[storeOf(p)];return `<button data-add="${esc(p.id)}"><span>${esc(p.name)}</span><small>${st.in?'ya en la lista':(s?esc(s.name):'')}</small></button>`}).join('')+(dupOf(raw)?'':`<button data-create="1"><span>Crear «${esc(raw)}»</span></button>`);
   drop.hidden=false;
@@ -847,6 +853,7 @@ drop.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const X=S.extras[S.lv];
   if(X){const raw=addq.value.trim().replace(/\s+/g,' ');
+    if(b.dataset.xsave){xCreateProduct(X.id,raw);addq.value='';drop.hidden=true;return}
     if(b.dataset.add){const p=S.products[b.dataset.add];if(p&&!Object.values(X.items||{}).some(i=>i.pid===p.id))xSet(X,'i'+uid(),{pid:p.id,name:p.name,got:false});}
     else if(raw){const dupe=Object.values(X.items||{}).some(i=>!i.pid&&key(i.name)===key(raw));if(!dupe)xSet(X,'i'+uid(),{name:raw,got:false,store:null})}
     addq.value='';drop.hidden=true;addq.focus();return}
