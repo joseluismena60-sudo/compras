@@ -46,7 +46,7 @@ header .alert{display:inline-block;margin-top:10px;background:var(--acc);color:#
 .dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
 .search{position:relative;margin:10px 0}
 .search input,.field input,.field select,.field textarea{width:100%;min-height:48px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:10px 14px;font-size:16px}
-.drop{position:absolute;left:0;right:0;top:52px;background:var(--card);border:1.5px solid var(--line);border-radius:12px;z-index:5;box-shadow:0 8px 24px rgba(0,0,0,.15);overflow:hidden}
+.drop{position:absolute;left:0;right:0;top:52px;background:var(--card);border:1.5px solid var(--line);border-radius:12px;z-index:5;box-shadow:0 8px 24px rgba(0,0,0,.15);overflow:auto;max-height:60vh}
 .drop button{display:flex;width:100%;text-align:left;padding:12px 14px;gap:8px;align-items:center;border-bottom:1px solid var(--line)}
 .drop button:last-child{border:0}
 .drop small{color:var(--mute);margin-left:auto}
@@ -162,6 +162,8 @@ nav.tabs button[aria-current=page] svg{color:var(--band)}
 .row .main{min-width:0}
 #listChips{padding-bottom:0}
 #listChips .chip[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
+.drop .dh{font-size:12px;font-weight:700;color:var(--mute);padding:8px 12px 2px;text-transform:uppercase;letter-spacing:.03em}
+.drop button.dim span{color:var(--mute)}
 </style>
 </head>
 <body>

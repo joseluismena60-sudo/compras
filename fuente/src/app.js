@@ -322,8 +322,8 @@ function xItemInfo(it){const p=it.pid&&S.products[it.pid];const sid=p?storeOf(p)
 function renderExtra(X){
   document.querySelector('#v-lista .search').hidden=false;
   const its=Object.entries(X.items||{}).map(([iid,it])=>Object.assign({iid},it,xItemInfo(it)));
-  let h=`<div class="btns" style="margin-top:0"><button class="btn small" data-act="xpick" data-id="${esc(X.id)}">Elegir de mis productos</button><button class="btn small ghost" data-act="xfree" data-id="${esc(X.id)}">+ Producto nuevo</button></div>`;
-  if(!its.length)h+=`<div class="empty">Lista vacía. Elige productos que ya tienes o añade uno nuevo solo para esta lista.</div>`;
+  let h=`<div class="btns" style="margin-top:0"><button class="btn small ghost" data-act="xpick" data-id="${esc(X.id)}">Ver todos mis productos</button></div>`;
+  if(!its.length)h+=`<div class="empty">Lista vacía. Escribe arriba lo que necesitas: si ya lo tienes en tus productos sale para añadirlo con un toque, y si no, lo puedes guardar.</div>`;
   const groups={};its.forEach(i=>{(groups[i.sid]=groups[i.sid]||[]).push(i)});
   storeList().map(s=>s.id).concat('none').forEach(sid=>{const g=groups[sid];if(!g)return;const s=S.stores[sid];
     const pl=i=>i.p?place(i.p,sid):{ci:99999,si:99999,cat:'Sin estante',shelf:''};
@@ -842,17 +842,23 @@ function renderDrop(){
   if(!q){drop.hidden=true;return}
   const m=Object.values(S.products).filter(p=>norm(p.name).includes(q)).slice(0,6);
   const X=S.extras[S.lv];
-  if(X){const inX=pid=>Object.values(X.items||{}).some(i=>i.pid===pid);
-    drop.innerHTML=m.map(p=>{const s=S.stores[storeOf(p)];return `<button data-add="${esc(p.id)}"><span>${esc(p.name)}</span><small>${inX(p.id)?'ya en esta lista':(s?esc(s.name):'')}</small></button>`}).join('')+(m.some(p=>key(p.name)===key(raw))?'':`<button data-create="1"><span>Añadir «${esc(raw)}»</span><small>solo en esta lista</small></button><button data-xsave="1"><span>Guardar «${esc(raw)}» en mis productos</span><small>y añadirlo</small></button>`);
+  if(X){const its=Object.values(X.items||{}),inX=pid=>its.some(i=>i.pid===pid);
+    const m2=Object.values(S.products).filter(p=>norm(p.name).includes(q)).sort((a,b)=>(norm(a.name).startsWith(q)?0:1)-(norm(b.name).startsWith(q)?0:1)||String(a.name).localeCompare(b.name)).slice(0,10);
+    const freeHere=its.filter(i=>!i.pid&&norm(i.name).includes(q));
+    const exact=m2.some(p=>key(p.name)===key(raw))||freeHere.some(i=>key(i.name)===key(raw));
+    drop.innerHTML=(m2.length?'<div class="dh">Tus productos</div>':'')+m2.map(p=>{const s=S.stores[storeOf(p)];return inX(p.id)?`<button data-inlist="1" class="dim"><span>${esc(p.name)}</span><small>✓ ya está en esta lista</small></button>`:`<button data-add="${esc(p.id)}"><span>${esc(p.name)}</span><small>${s?esc(s.name):''} · añadir</small></button>`}).join('')
+      +freeHere.map(i=>`<button data-inlist="1" class="dim"><span>${esc(i.name)}</span><small>✓ ya está en esta lista</small></button>`).join('')
+      +(exact?'':`${m2.length?'':'<div class="dh">No lo tienes en tus productos</div>'}<button data-xsave="1"><span>Guardar «${esc(raw)}» en mis productos</span><small>y añadirlo</small></button><button data-create="1"><span>Añadir «${esc(raw)}» solo a esta lista</span></button>`);
     drop.hidden=false;return}
   drop.innerHTML=m.map(p=>{const st=status(p);const s=S.stores[storeOf(p)];return `<button data-add="${esc(p.id)}"><span>${esc(p.name)}</span><small>${st.in?'ya en la lista':(s?esc(s.name):'')}</small></button>`}).join('')+(dupOf(raw)?'':`<button data-create="1"><span>Crear «${esc(raw)}»</span></button>`);
   drop.hidden=false;
 }
-addq.addEventListener('input',renderDrop);addq.addEventListener('focus',renderDrop);
+addq.addEventListener('input',renderDrop);addq.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();renderDrop();const b=drop.querySelector('button[data-add],button[data-inlist],button[data-xsave]');if(b)b.click()});addq.addEventListener('focus',renderDrop);
 drop.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const X=S.extras[S.lv];
   if(X){const raw=addq.value.trim().replace(/\s+/g,' ');
+    if(b.dataset.inlist){toast('Ya está en esta lista');addq.value='';drop.hidden=true;return}
     if(b.dataset.xsave){xCreateProduct(X.id,raw);addq.value='';drop.hidden=true;return}
     if(b.dataset.add){const p=S.products[b.dataset.add];if(p&&!Object.values(X.items||{}).some(i=>i.pid===p.id))xSet(X,'i'+uid(),{pid:p.id,name:p.name,got:false});}
     else if(raw){const dupe=Object.values(X.items||{}).some(i=>!i.pid&&key(i.name)===key(raw));if(!dupe)xSet(X,'i'+uid(),{name:raw,got:false,store:null})}
