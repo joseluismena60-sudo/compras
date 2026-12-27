@@ -65,7 +65,7 @@ const DEFAULT_STORES=[
 async function createHogar(u){
   const hid=rnd(12);
   const b=writeBatch(fs);
-  b.set(doc(fs,'hogares',hid),{owner:u.uid,members:[u.uid],names:{[u.uid]:u.displayName||u.email||'Yo'},code:rnd(10),shopDay:6,created:iso(today()),v2:true,v3:true,v4:true,cats:[]});
+  b.set(doc(fs,'hogares',hid),{owner:u.uid,members:[u.uid],names:{[u.uid]:u.displayName||u.email||'Yo'},code:rnd(10),shopDay:6,created:iso(today()),v2:true,v3:true,v4:true,v5:true,cats:[]});
   DEFAULT_STORES.forEach(([id,name,color],i)=>b.set(doc(fs,'hogares',hid,'stores',id),{name,color,order:i,v:2,maps:[{id:'m1',name:'Principal',cols:8,rows:10,shelves:[],door:null}],activeMap:'m1'}));
   b.set(doc(fs,'usuarios',u.uid),{hogar:hid});
   await b.commit();
@@ -250,21 +250,24 @@ function cleanShelves(stores,products){
 }
 let migrating=false;
 async function maybeMigrate(){
-  if(migrating||!S.hogar||S.hogar.v4||S.mode!=='ready'||!H)return;
+  if(migrating||!S.hogar||S.hogar.v5||S.mode!=='ready'||!H)return;
   migrating=true;S.migrating=true;render();
   try{
-    let stores=S.stores,products=S.products,ch={v4:true,v3:true,v2:true,cats:[]};const old3=!S.hogar.v3;
+    let stores=S.stores,products=S.products,ch={v5:true,v4:true,v3:true,v2:true,cats:[]};const old3=!S.hogar.v3;
     if(!S.hogar.v2){const r=migrate(S.products,S.stores,S.hogar.cats);ch.cats=r.cats;
       stores={};Object.entries(r.stores).forEach(([id,x])=>stores[id]=Object.assign({},x,{id}));products={};Object.entries(r.products).forEach(([id,x])=>products[id]=Object.assign({},x,{id}))}
     const r=old3?cleanShelves(stores,products):{stores:{},products:{}};
     if(!old3)Object.values(products).forEach(p=>{const o=clone(p);delete o.id;r.products[p.id]=o});
     /* v4 (27-dic): las categorías de casa empiezan de cero */
     Object.values(r.products).forEach(o=>{o.cat=null});
+    /* v5 (27-dic): estantes y asignaciones también de cero; las tiendas se quedan */
+    Object.values(r.products).forEach(o=>{o.spot={}});
+    Object.values(stores).forEach(st=>{const o=r.stores[st.id]||(()=>{const x=clone(st);delete x.id;return x})();o.maps=tiendas(o).map(t=>Object.assign({},t,{shelves:[],door:null,maxN:0}));r.stores[st.id]=o});
     let b=writeBatch(fs),n=0;const flush=async()=>{if(n){await b.commit();b=writeBatch(fs);n=0}};
     for(const [id,st] of Object.entries(r.stores)){b.set(doc(fs,'hogares',H,'stores',id),st);if(++n>=400)await flush()}
     for(const [id,p] of Object.entries(r.products)){b.set(doc(fs,'hogares',H,'products',id),p);if(++n>=400)await flush()}
     b.update(doc(fs,'hogares',H),ch);n++;await flush();
-    S.hogar=Object.assign({},S.hogar,ch);Object.values(S.products).forEach(p=>{p.cat=null});
+    S.hogar=Object.assign({},S.hogar,ch);Object.values(S.products).forEach(p=>{p.cat=null;p.spot={}});
   }catch(e){console.error(e);toast('No se pudieron actualizar los datos. Se reintentará.');migrating=false}
   S.migrating=false;render();
 }
