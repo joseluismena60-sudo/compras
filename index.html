@@ -164,6 +164,10 @@ nav.tabs button[aria-current=page] svg{color:var(--band)}
 #listChips .chip[aria-pressed=true]{background:var(--band);color:#fff;border-color:var(--band)}
 .drop .dh{font-size:12px;font-weight:700;color:var(--mute);padding:8px 12px 2px;text-transform:uppercase;letter-spacing:.03em}
 .drop button.dim span{color:var(--mute)}
+.sortbar{display:flex;align-items:center;gap:8px;margin:2px 0 8px}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{padding:6px 14px;font-weight:600;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--band);color:#fff}
 </style>
 </head>
 <body>
@@ -173,6 +177,7 @@ nav.tabs button[aria-current=page] svg{color:var(--band)}
   <section class="view on" id="v-lista">
     <div class="chips" id="listChips"></div>
     <div class="chips" id="storeChips"></div>
+    <div class="sortbar" id="sortBar"></div>
     <div class="search"><input id="addq" type="search" placeholder="Añadir a la lista…" autocomplete="off" aria-label="Añadir producto a la lista"><div class="drop" id="adddrop" hidden></div></div>
     <div id="listBody"></div>
   </section>

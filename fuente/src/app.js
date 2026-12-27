@@ -43,7 +43,7 @@ const upd=(p,ch)=>save('products',p.id,Object.assign(clone(p),ch));
 const updStore=(s,ch)=>save('stores',s.id,Object.assign(clone(s),ch));
 
 function startDb(){
-  try{S.lv=localStorage.getItem('compras-lv')||'week'}catch(e){}
+  try{S.lv=localStorage.getItem('compras-lv')||'week';S.sortBy=localStorage.getItem('compras-sort')||'tienda'}catch(e){}
   unsubs.forEach(u=>u());unsubs=[];
   const got={p:0,s:0};
   const timer=setTimeout(()=>{if(S.mode==='loading'){S.mode='slow';render()}},10000);
@@ -182,6 +182,8 @@ const shelfShort=x=>x?x.n+(x.name?' · '+x.name:''):'';
 const sortedShelves=t=>(t.shelves||[]).slice().sort((a,b)=>a.n-b.n);
 const nextN=t=>{const u=new Set((t.shelves||[]).map(x=>x.n));let n=1;while(u.has(n))n++;return n};
 function place(p,sid){const x=shelfOf(p,sid);return{ci:x?x.n:99999,si:0,cat:x?shelfName(x):'Sin estante',shelf:'',id:x?x.id:null}}
+function placeBy(p,sid){if(S.sortBy==='casa'){const c=catOf(p);return{ci:c?catIdx(p):99999,si:0,cat:c?c.name:'Sin categoría de casa',shelf:'',id:null}}return place(p,sid)}
+function renderSortBar(){$('#sortBar').innerHTML=`<span class="note">Ordenar por</span><div class="seg" role="group" aria-label="Ordenar la lista"><button data-act="sortby" data-id="tienda" aria-pressed="${S.sortBy!=='casa'}">Tienda</button><button data-act="sortby" data-id="casa" aria-pressed="${S.sortBy==='casa'}">Casa</button></div>`}
 function updTienda(sid,t){const s=S.stores[sid];const ts=clone(tiendas(s));const i=ts.findIndex(x=>x.id===t.id);if(i<0)ts.push(t);else ts[i]=t;updStore(s,{maps:ts,activeMap:t.id})}
 function saveCats(cats){S.hogar=Object.assign({},S.hogar,{cats});render();updateDoc(doc(fs,'hogares',H),{cats}).catch(fail)}
 function catOptions(sel){return '<option value="">Sin categoría</option>'+catList().map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.name)}</option>`).join('')+'<option value="__new">+ Nueva categoría de casa…</option>'}
@@ -274,7 +276,7 @@ async function maybeMigrate(){
 function suggestWeeks(p){const d=+p.days||0;return Math.min(4,Math.max(1,Math.round(d/14)))}
 
 /* ---------- render ---------- */
-function render(){if(S.xLoaded&&S.lv!=='week'&&!S.extras[S.lv])S.lv='week';renderLv();renderTop();renderChips();renderList();renderProds();renderSuper();renderCfg()}
+function render(){renderSortBar();if(S.xLoaded&&S.lv!=='week'&&!S.extras[S.lv])S.lv='week';renderLv();renderTop();renderChips();renderList();renderProds();renderSuper();renderCfg()}
 
 function renderTop(){
   const X=S.extras[S.lv];
@@ -332,12 +334,12 @@ function renderExtra(X){
   if(!its.length)h+=`<div class="empty">Lista vacía. Escribe arriba lo que necesitas: si ya lo tienes en tus productos sale para añadirlo con un toque, y si no, lo puedes guardar.</div>`;
   const groups={};its.forEach(i=>{(groups[i.sid]=groups[i.sid]||[]).push(i)});
   storeList().map(s=>s.id).concat('none').forEach(sid=>{const g=groups[sid];if(!g)return;const s=S.stores[sid];
-    const pl=i=>i.p?place(i.p,sid):{ci:99999,si:99999,cat:'Sin estante',shelf:''};
+    const pl=i=>i.p?placeBy(i.p,sid):{ci:99999,si:99999,cat:S.sortBy==='casa'?'Sin categoría de casa':'Sin estante',shelf:''};
     g.sort((a,b)=>{const pa=pl(a),pb=pl(b);return pa.ci-pb.ci||pa.si-pb.si||String(a.name).localeCompare(b.name)});
     const pend=g.filter(i=>!i.got),cart=g.filter(i=>i.got),cn={};pend.forEach(i=>{const k=pl(i).cat;cn[k]=(cn[k]||0)+1});
     h+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Otras cosas')}<small>${pend.length?pend.length+' por coger':'todo cogido'}</small></h2>`;
     const hs={},row=i=>`<div class="row ${i.got?'got':''}"><button class="tick" data-act="xtick" data-id="${esc(X.id)}" data-i="${esc(i.iid)}" aria-label="${i.got?'Desmarcar':'Marcar comprado'} ${esc(i.name)}"><span>${i.got?'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>':''}</span></button>${i.p?thumb(i.p):''}<div class="main"><b>${esc(i.name)}</b>${(i.p?i.p.note:i.note)?`<small>${esc(i.p?i.p.note:i.note)}</small>`:''}</div><div class="side"><button class="mini" data-act="xrm" data-id="${esc(X.id)}" data-i="${esc(i.iid)}" aria-label="Quitar ${esc(i.name)}">✕</button></div></div>`;
-    pend.forEach(i=>{h+=(i.p?heads(pl(i),hs,cn,null):'')+row(i)});
+    pend.forEach(i=>{h+=(i.p||S.sortBy==='casa'?heads(pl(i),hs,cn,null):'')+row(i)});
     if(cart.length){h+=`<div class="cat">En el carro · ${cart.length}</div>`;cart.forEach(i=>{h+=row(i)})}
     h+='</div>'});
   h+=`<div class="btns"><button class="btn ghost" data-act="xren" data-id="${esc(X.id)}">Renombrar</button><button class="btn ${its.length&&its.every(i=>i.got)?'':'ghost'}" data-act="xdrop" data-id="${esc(X.id)}">${its.length&&its.every(i=>i.got)?'Terminar y borrar la lista':'Borrar la lista'}</button></div>
@@ -360,11 +362,11 @@ function renderList(){
   order.forEach(sid=>{
     const g=groups[sid];if(!g)return;
     const s=S.stores[sid];
-    g.sort((a,b)=>{const pa=place(a[0],sid),pb=place(b[0],sid);return pa.ci-pb.ci||pa.si-pb.si||String(a[0].name).localeCompare(b[0].name)});
+    g.sort((a,b)=>{const pa=placeBy(a[0],sid),pb=placeBy(b[0],sid);return pa.ci-pb.ci||pa.si-pb.si||String(a[0].name).localeCompare(b[0].name)});
     const left=g.filter(x=>!x[1].got).length;
     h+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Sin súper')}<small>${left?left+' por coger':'todo cogido'}</small>${s?`<button class="mini mapb" data-act="map" data-id="${esc(s.id)}">${tiendas(s).length>1?esc(tienda(s).name):'Mapa'}</button>`:''}</h2>`;
-    const hs={},pend=g.filter(x=>!x[1].got),cn={};pend.forEach(x=>{const k=place(x[0],sid).cat;cn[k]=(cn[k]||0)+1});
-    pend.forEach(x=>{h+=heads(place(x[0],sid),hs,cn,sid)+rowHtml(x[0],x[1],sid,true)});
+    const hs={},pend=g.filter(x=>!x[1].got),cn={};pend.forEach(x=>{const k=placeBy(x[0],sid).cat;cn[k]=(cn[k]||0)+1});
+    pend.forEach(x=>{h+=heads(placeBy(x[0],sid),hs,cn,sid)+rowHtml(x[0],x[1],sid,S.sortBy!=='casa')});
     const inCart=g.filter(x=>x[1].got);
     if(inCart.length){h+=`<div class="cat">En el carro · ${inCart.length}</div>`;inCart.forEach(x=>{h+=rowHtml(x[0],x[1],sid)})}
     h+='</div>';
@@ -795,6 +797,7 @@ async function act(el){
   switch(a){
     case 'close':updateDoc(doc(fs,'hogares',H),{closedFor:iso(shopDate())}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:iso(shopDate())});render();window.scrollTo(0,0);toast('Lista finalizada');break;
     case 'reopen':updateDoc(doc(fs,'hogares',H),{closedFor:null}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:null});render();break;
+    case 'sortby':S.sortBy=id;try{localStorage.setItem('compras-sort',id)}catch(e){}render();break;
     case 'lv':S.lv=id;try{localStorage.setItem('compras-lv',id)}catch(e){}window.scrollTo(0,0);render();break;
     case 'xnew':{const n=await askText('Nueva lista extraordinaria','','Ej. Cena de Nochevieja');if(n){const xid='x'+uid();const body={name:n,created:new Date().toISOString(),items:{}};S.extras[xid]=Object.assign({id:xid},body);S.lv=xid;render();setDoc(doc(fs,'hogares',H,'extras',xid),body).catch(fail);setTimeout(()=>$('#addq').focus(),50)}break}
     case 'xpick':xPickSheet(id);break;
