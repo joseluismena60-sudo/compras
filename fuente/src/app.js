@@ -65,7 +65,7 @@ const DEFAULT_STORES=[
 async function createHogar(u){
   const hid=rnd(12);
   const b=writeBatch(fs);
-  b.set(doc(fs,'hogares',hid),{owner:u.uid,members:[u.uid],names:{[u.uid]:u.displayName||u.email||'Yo'},code:rnd(10),shopDay:6,created:iso(today()),v2:true,v3:true,cats:DEFAULT_CATS.map(n=>({id:newCatId(n),name:n}))});
+  b.set(doc(fs,'hogares',hid),{owner:u.uid,members:[u.uid],names:{[u.uid]:u.displayName||u.email||'Yo'},code:rnd(10),shopDay:6,created:iso(today()),v2:true,v3:true,v4:true,cats:[]});
   DEFAULT_STORES.forEach(([id,name,color],i)=>b.set(doc(fs,'hogares',hid,'stores',id),{name,color,order:i,v:2,maps:[{id:'m1',name:'Principal',cols:8,rows:10,shelves:[],door:null}],activeMap:'m1'}));
   b.set(doc(fs,'usuarios',u.uid),{hogar:hid});
   await b.commit();
@@ -181,10 +181,10 @@ const shelfName=x=>x?'Estante '+x.n+(x.name?' · '+x.name:''):'';
 const shelfShort=x=>x?x.n+(x.name?' · '+x.name:''):'';
 const sortedShelves=t=>(t.shelves||[]).slice().sort((a,b)=>a.n-b.n);
 const nextN=t=>{const u=new Set((t.shelves||[]).map(x=>x.n));let n=1;while(u.has(n))n++;return n};
-function place(p,sid){const x=shelfOf(p,sid),c=catOf(p);return{ci:x?x.n:99999,si:catIdx(p),cat:x?shelfName(x):'Sin estante',shelf:c?c.name:'',id:x?x.id:null}}
+function place(p,sid){const x=shelfOf(p,sid);return{ci:x?x.n:99999,si:0,cat:x?shelfName(x):'Sin estante',shelf:'',id:x?x.id:null}}
 function updTienda(sid,t){const s=S.stores[sid];const ts=clone(tiendas(s));const i=ts.findIndex(x=>x.id===t.id);if(i<0)ts.push(t);else ts[i]=t;updStore(s,{maps:ts,activeMap:t.id})}
 function saveCats(cats){S.hogar=Object.assign({},S.hogar,{cats});render();updateDoc(doc(fs,'hogares',H),{cats}).catch(fail)}
-function catOptions(sel){return '<option value="">Sin categoría</option>'+catList().map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.name)}</option>`).join('')+'<option value="__new">+ Nueva categoría…</option>'}
+function catOptions(sel){return '<option value="">Sin categoría</option>'+catList().map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.name)}</option>`).join('')+'<option value="__new">+ Nueva categoría de casa…</option>'}
 function shelfOptions(t,sel){return '<option value="">Sin estante</option>'+sortedShelves(t).map(x=>`<option value="${esc(x.id)}" ${x.id===sel?'selected':''}>${esc(shelfName(x))}</option>`).join('')}
 function newCatId(name){const k=key(name)||norm(name);return 'k-'+(k.replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||uid())}
 
@@ -250,18 +250,21 @@ function cleanShelves(stores,products){
 }
 let migrating=false;
 async function maybeMigrate(){
-  if(migrating||!S.hogar||S.hogar.v3||S.mode!=='ready'||!H)return;
+  if(migrating||!S.hogar||S.hogar.v4||S.mode!=='ready'||!H)return;
   migrating=true;S.migrating=true;render();
   try{
-    let stores=S.stores,products=S.products,ch={v3:true,v2:true};
+    let stores=S.stores,products=S.products,ch={v4:true,v3:true,v2:true,cats:[]};const old3=!S.hogar.v3;
     if(!S.hogar.v2){const r=migrate(S.products,S.stores,S.hogar.cats);ch.cats=r.cats;
       stores={};Object.entries(r.stores).forEach(([id,x])=>stores[id]=Object.assign({},x,{id}));products={};Object.entries(r.products).forEach(([id,x])=>products[id]=Object.assign({},x,{id}))}
-    const r=cleanShelves(stores,products);
+    const r=old3?cleanShelves(stores,products):{stores:{},products:{}};
+    if(!old3)Object.values(products).forEach(p=>{const o=clone(p);delete o.id;r.products[p.id]=o});
+    /* v4 (27-dic): las categorías de casa empiezan de cero */
+    Object.values(r.products).forEach(o=>{o.cat=null});
     let b=writeBatch(fs),n=0;const flush=async()=>{if(n){await b.commit();b=writeBatch(fs);n=0}};
     for(const [id,st] of Object.entries(r.stores)){b.set(doc(fs,'hogares',H,'stores',id),st);if(++n>=400)await flush()}
     for(const [id,p] of Object.entries(r.products)){b.set(doc(fs,'hogares',H,'products',id),p);if(++n>=400)await flush()}
     b.update(doc(fs,'hogares',H),ch);n++;await flush();
-    S.hogar=Object.assign({},S.hogar,ch);
+    S.hogar=Object.assign({},S.hogar,ch);Object.values(S.products).forEach(p=>{p.cat=null});
   }catch(e){console.error(e);toast('No se pudieron actualizar los datos. Se reintentará.');migrating=false}
   S.migrating=false;render();
 }
@@ -376,7 +379,7 @@ function renderList(){
     if(inl.length)h+=`<div class="btns"><button class="btn" style="flex:1" data-act="close">Finalizar lista</button></div>`;
     if(rest.length){
       h+=`<div class="divider"><span>Otros productos · ${rest.length}</span></div><p class="note">No tocan esta semana. Toca + para añadirlos.</p>`;
-      rest.forEach(x=>{const p=x[0];const s=S.stores[storeOf(p)];const st=x[1];const c=catOf(p),xs=shelfOf(p,storeOf(p)),pl={cat:c?c.name:'Sin categoría',shelf:''};
+      rest.forEach(x=>{const p=x[0];const s=S.stores[storeOf(p)];const st=x[1];const c=catOf(p),xs=shelfOf(p,storeOf(p)),pl={cat:c?c.name:'Sin categoría de casa',shelf:''};
         if(storeOf(p)!==lastS){lastS=storeOf(p);lastC={};h+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Sin súper')}</h2></div>`}
         h+=heads(pl,lastC);
         const why=st.next?st.why:st.snoozed?'Pospuesto hasta el '+fmt(st.eff):st.eff?'Le quedan ~'+diff(st.eff,today())+' días':'Solo a mano';
@@ -406,7 +409,7 @@ function renderProds(){
   let lastS=null,lastC=null;
   $('#prodBody').innerHTML=dupHtml+awake.map(p=>{
     const st=status(p),s=S.stores[storeOf(p)],c=catOf(p),xs=shelfOf(p,storeOf(p));
-    let head='';const cname=c?c.name:'Sin categoría';
+    let head='';const cname=c?c.name:'Sin categoría de casa';
     if(cname!==lastS){lastS=cname;head+=`<div class="cat">${esc(cname)}</div>`}
     let info;
     if(st.in)info=st.got?'Comprado esta semana':'En la lista';
@@ -435,7 +438,7 @@ function renderSuper(){
 function catsSheet(){
   const draw=()=>{
     const cs=catList(),cnt={};Object.values(S.products).forEach(p=>{if(p.cat)cnt[p.cat]=(cnt[p.cat]||0)+1});
-    const sh=openSheet(`<h2>Categorías</h2><p class="note">Son tuyas, para agrupar los productos como quieras. No tienen nada que ver con dónde está cada cosa en el súper.</p>
+    const sh=openSheet(`<h2>Categorías de casa</h2><p class="note">Para agrupar tus productos según dónde los tienes en casa, o como quieras llamarlas. No tienen nada que ver con el súper: allí cada producto va por el número de su estante.</p>
       ${cs.map((c,i)=>`<div class="catrow"><div class="ch"><button class="aname" data-cr="${i}">${esc(c.name)} <span class="note">${cnt[c.id]||0}</span></button>${i?`<button class="mini" data-cu="${i}" aria-label="Subir">↑</button>`:''}${i<cs.length-1?`<button class="mini" data-cd="${i}" aria-label="Bajar">↓</button>`:''}<button class="mini" data-cx="${i}" aria-label="Eliminar ${esc(c.name)}">✕</button></div></div>`).join('')||'<p class="note">Aún no tienes categorías.</p>'}
       <form class="invrow" style="margin-top:12px"><input id="ncat" placeholder="Nueva categoría" aria-label="Nueva categoría"><button class="btn small" type="submit">Añadir</button></form>
       <div class="btns"><button class="btn ghost" data-x>Cerrar</button></div>`);
@@ -507,7 +510,7 @@ function productSheet(p,preset){
     <div class="field"><span class="lbl">¿Cuánto te dura?</span><div class="daysbox"><button type="button" class="step" data-d="-1" aria-label="Menos">−</button><input id="pd" type="number" inputmode="numeric" min="0" value="${esc(p.days||0)}" aria-label="Días"><button type="button" class="step" data-d="1" aria-label="Más">+</button><span>días</span></div>
       <div class="chips">${[3,7,14,21,30,60,90].map(d=>`<button type="button" class="chip" data-pre="${d}">${d<30?d+' días':d===30?'1 mes':(d/30)+' meses'}</button>`).join('')}<button type="button" class="chip" data-pre="0">Solo a mano</button></div></div>
     <div class="field"><span class="lbl">Temporada</span><p class="note" style="margin:0 0 4px">Marca los meses en que lo compras. Sin marcar = todo el año.</p><div class="months">${'EFMAMJJASOND'.split('').map((l,i)=>`<button type="button" class="chip mon" data-m="${i+1}" aria-pressed="${(p.season||[]).includes(i+1)}" aria-label="${MN[i]}">${l}</button>`).join('')}</div></div>
-    <div class="field"><label for="pc">Categoría</label><select id="pc">${catOptions(p.cat)}</select><input id="pcn" placeholder="Nombre de la categoría nueva" aria-label="Nombre de la categoría nueva" hidden style="margin-top:8px"></div>
+    <div class="field"><label for="pc">Categoría de casa</label><select id="pc">${catOptions(p.cat)}</select><input id="pcn" placeholder="Nombre de la categoría de casa nueva" aria-label="Nombre de la categoría de casa nueva" hidden style="margin-top:8px"></div>
     <div class="field"><label for="ps">Súper donde lo compras</label><select id="ps">${storeOptions(p.store,true)}</select></div>
     <div id="spots"></div>
     <div class="field"><label for="pb">Última vez que lo compraste</label><input id="pb" type="date" value="${esc(p.last||'')}"></div>
@@ -689,7 +692,7 @@ function mapSheet(sid,o){
     sh.querySelectorAll('[data-br]').forEach(b=>b.onclick=()=>{if(b.dataset.br===t.id)return;sel=null;mode=null;corner=null;pick=null;updStore(S.stores[sid],{activeMap:b.dataset.br});setTimeout(draw,0);toast('Usando el mapa de '+b.textContent)});
     const ba=g1('[data-bradd]');if(ba)ba.onclick=async()=>{const n=await askText('Nueva tienda de '+S.stores[sid].name,'','Ej. Mercadona del centro');if(n)updTienda(sid,{id:'m'+uid(),name:n,cols:8,rows:10,shelves:[],door:null});mapSheet(sid,{edit:!!n||edit})};
     const br=g1('[data-brren]');if(br)br.onclick=async()=>{const n=await askText('Nombre de esta tienda',t.name);if(n)updTienda(sid,Object.assign(clone(t),{name:n}));mapSheet(sid,{edit:true})};
-    const bd=g1('[data-brdel]');if(bd)bd.onclick=async()=>{const ok=await askConfirm('Eliminar «'+t.name+'»','Se borran el mapa y los estantes de esta tienda. Los productos y sus categorías no cambian.');const s=S.stores[sid];if(ok){const ts=tiendas(s).filter(x=>x.id!==t.id);updStore(s,{maps:ts,activeMap:ts[0].id})}mapSheet(sid,{edit:true})};
+    const bd=g1('[data-brdel]');if(bd)bd.onclick=async()=>{const ok=await askConfirm('Eliminar «'+t.name+'»','Se borran el mapa y los estantes de esta tienda. Los productos y sus categorías de casa no cambian.');const s=S.stores[sid];if(ok){const ts=tiendas(s).filter(x=>x.id!==t.id);updStore(s,{maps:ts,activeMap:ts[0].id})}mapSheet(sid,{edit:true})};
     const mn=g1('[data-mnew]');if(mn)mn.onclick=()=>{mode='new';sel=null;corner=null;draw()};
     const md=g1('[data-mdoor]');if(md)md.onclick=()=>{mode='door';sel=null;corner=null;draw()};
     const mc=g1('[data-mcancel]');if(mc)mc.onclick=()=>{mode=null;corner=null;draw()};
@@ -763,7 +766,7 @@ function xPickSheet(xid){let q='';
     <div class="btns"><button class="btn" data-x>Listo</button></div>`);
   const draw=()=>{const X=S.extras[xid];if(!X){closeSheet();return}const inX={};Object.entries(X.items||{}).forEach(([iid,i])=>{if(i.pid)inX[i.pid]=iid});
     const ps=Object.values(S.products).filter(p=>!q||norm(p.name).includes(norm(q))).sort((a,b)=>catIdx(a)-catIdx(b)||String(a.name).localeCompare(b.name));
-    let h='',lc=null;ps.forEach(p=>{const c=catOf(p),cn=c?c.name:'Sin categoría';if(cn!==lc){lc=cn;h+=`<div class="cat">${esc(cn)}</div>`}const s=S.stores[storeOf(p)];
+    let h='',lc=null;ps.forEach(p=>{const c=catOf(p),cn=c?c.name:'Sin categoría de casa';if(cn!==lc){lc=cn;h+=`<div class="cat">${esc(cn)}</div>`}const s=S.stores[storeOf(p)];
       h+=`<label class="check asrow"><input type="checkbox" data-xp="${esc(p.id)}" ${inX[p.id]?'checked':''}> <span><b>${esc(p.name)}</b>${s?` <span class="note">${esc(s.name)}</span>`:''}</span></label>`});
     const raw=q.trim();if(raw&&!dupOf(raw))h+=`<div class="btns"><button class="btn small" data-xcreate>Guardar «${esc(raw)}» en mis productos y añadirlo</button></div>`;
     sh.querySelector('#xpl').innerHTML=h||'<p class="note">No hay productos así.</p>';
