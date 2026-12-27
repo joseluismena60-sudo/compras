@@ -170,7 +170,7 @@ const storeOf=p=>S.stores[p.store]?p.store:'none';
 /* Modelo v2: las categorías (hogar.cats) son tuyas y no tienen nada que ver con el sitio.
    Cada súper tiene tiendas (maps); cada tienda, sus estantes numerados {id,n,name,x,y,w,h} dibujados en el mapa.
    p.cat = id de categoría; p.spot['súper:tienda'] = id del estante del producto en esa tienda. */
-const catList=()=>(S.hogar&&Array.isArray(S.hogar.cats))?S.hogar.cats:[];
+const catList=()=>((S.hogar&&Array.isArray(S.hogar.cats))?S.hogar.cats:[]).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'es',{sensitivity:'base'}));
 const catOf=p=>catList().find(c=>c.id===p.cat)||null;
 const catIdx=p=>{const i=catList().findIndex(c=>c.id===p.cat);return i<0?999:i};
 function tiendas(s){return (s&&Array.isArray(s.maps)&&s.maps.length)?s.maps:[{id:'m1',name:'Principal',cols:8,rows:10,shelves:[],door:null}]}
@@ -442,14 +442,13 @@ function catsSheet(){
   const draw=()=>{
     const cs=catList(),cnt={};Object.values(S.products).forEach(p=>{if(p.cat)cnt[p.cat]=(cnt[p.cat]||0)+1});
     const sh=openSheet(`<h2>Categorías de casa</h2><p class="note">Para agrupar tus productos según dónde los tienes en casa, o como quieras llamarlas. No tienen nada que ver con el súper: allí cada producto va por el número de su estante.</p>
-      ${cs.map((c,i)=>`<div class="catrow"><div class="ch"><button class="aname" data-cr="${i}">${esc(c.name)} <span class="note">${cnt[c.id]||0}</span></button>${i?`<button class="mini" data-cu="${i}" aria-label="Subir">↑</button>`:''}${i<cs.length-1?`<button class="mini" data-cd="${i}" aria-label="Bajar">↓</button>`:''}<button class="mini" data-cx="${i}" aria-label="Eliminar ${esc(c.name)}">✕</button></div></div>`).join('')||'<p class="note">Aún no tienes categorías.</p>'}
+      ${cs.map((c,i)=>`<div class="catrow"><div class="ch"><button class="aname" data-cr="${i}">${esc(c.name)} <span class="note">${cnt[c.id]||0}</span></button><button class="mini" data-cx="${i}" aria-label="Eliminar ${esc(c.name)}">✕</button></div></div>`).join('')||'<p class="note">Aún no tienes categorías.</p>'}
       <form class="invrow" style="margin-top:12px"><input id="ncat" placeholder="Nueva categoría" aria-label="Nueva categoría"><button class="btn small" type="submit">Añadir</button></form>
       <div class="btns"><button class="btn ghost" data-x>Cerrar</button></div>`);
     sh.querySelector('[data-x]').onclick=closeSheet;
     sh.querySelector('form').onsubmit=e=>{e.preventDefault();const n=sh.querySelector('#ncat').value.trim();if(!n)return;if(cs.some(c=>key(c.name)===key(n))){toast('Ya tienes «'+n+'»');return}
       let id=newCatId(n);if(cs.some(c=>c.id===id))id='k-'+uid();saveCats(cs.concat([{id,name:n}]));draw();const i=sh.ownerDocument.querySelector('#ncat');i&&i.focus()};
     sh.querySelectorAll('[data-cr]').forEach(b=>b.onclick=async()=>{const c=cs[+b.dataset.cr];const n=await askText('Renombrar categoría',c.name);if(n&&!cs.some(x=>x.id!==c.id&&key(x.name)===key(n))){const nc=clone(cs);nc[+b.dataset.cr].name=n;saveCats(nc)}draw()});
-    sh.querySelectorAll('[data-cu],[data-cd]').forEach(b=>b.onclick=()=>{const i=+(b.dataset.cu||b.dataset.cd),j=b.dataset.cu?i-1:i+1;const nc=clone(cs);nc.splice(j,0,nc.splice(i,1)[0]);saveCats(nc);draw()});
     sh.querySelectorAll('[data-cx]').forEach(b=>b.onclick=async()=>{const c=cs[+b.dataset.cx];const n=cnt[c.id]||0;if(await askConfirm('Eliminar «'+c.name+'»',n?n+' productos se quedarán sin categoría. No se borra ningún producto.':'No tiene productos.'))saveCats(catList().filter(x=>x.id!==c.id));draw()});
   };
   draw();
