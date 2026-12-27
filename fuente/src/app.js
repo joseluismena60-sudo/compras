@@ -664,7 +664,7 @@ function mapSheet(sid,o){
         <div class="btns" style="margin-top:4px"><span class="note" style="align-self:center">Tamaño del plano</span><button class="mini" data-gs="c-">− ancho</button><button class="mini" data-gs="c+">+ ancho</button><button class="mini" data-gs="r-">− largo</button><button class="mini" data-gs="r+">+ largo</button></div>`;
     }else if(!c.querySelector('#mq'))c.innerHTML=`<div class="search"><input id="mq" type="search" placeholder="¿Dónde está…?" value="${esc(q)}" autocomplete="off" aria-label="Buscar producto en el mapa"></div>`;
     const map=sh.querySelector('#map'),cols=t.cols||8,rows=t.rows||10;
-    map.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;map.style.gridTemplateRows=`repeat(${rows},minmax(28px,1fr))`;map.style.aspectRatio=cols+'/'+(rows*1.1);
+    map.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;map.style.gridTemplateRows=`repeat(${rows},40px)`;map.style.aspectRatio='';
     let g='';
     if(edit)for(let y=1;y<=rows;y++)for(let x=1;x<=cols;x++)g+=`<button class="cell ${corner&&corner.x===x&&corner.y===y?'on':''}" data-cx="${x}" data-cy="${y}" style="grid-column:${x};grid-row:${y}" aria-label="Casilla ${x},${y}"></button>`;
     if(t.door)g+=`<div class="blk door ${t.door.h>t.door.w?'vt':''}" style="grid-column:${t.door.x}/span ${t.door.w};grid-row:${t.door.y}/span ${t.door.h}"><span>Entrada</span></div>`;
