@@ -476,7 +476,9 @@ function assignSheet(sid,tid,shelfId,ao){
     if(F.length)h+=`<div class="cat">Sin estante · ${F.length}</div>`+F.map(p=>row(p,false)).join('');
     if(E.length)h+=`<div class="cat">En otros estantes</div>`+E.map(p=>row(p,false,shelfX(cur(p)))).join('');
     if(!q&&else_.length)h+=`<p class="note">${else_.length} producto${else_.length>1?'s están':' está'} en otros estantes. Búscalo para moverlo aquí.</p>`;
+    const raw=q.trim();if(raw&&!dupOf(raw))h+=`<div class="btns"><button class="btn small" data-ascreate>Crear «${esc(raw)}» y ponerlo en este estante</button></div>`;
     sh.querySelector('#asl').innerHTML=h||'<p class="note">No hay productos así.</p>';
+    const cb=sh.querySelector('[data-ascreate]');if(cb)cb.onclick=()=>productSheet(null,{name:raw,store:sid,spot:{[k]:x.id},onSaved:p=>{const sp=Object.assign({},p.spot||{});if(!sp[k]){sp[k]=x.id;upd(p,{spot:sp})}assignSheet(sid,tid,shelfId,ao)}});
   };
   sh.querySelector('#asq').oninput=e=>{q=e.target.value;list()};
   sh.addEventListener('change',e=>{const c=e.target.closest('[data-as]');if(!c)return;const p=S.products[c.dataset.as];const sp=Object.assign({},p.spot||{});if(c.checked)sp[k]=x.id;else if(sp[k]===x.id)delete sp[k];upd(p,{spot:sp});list()});
@@ -518,7 +520,7 @@ function storeOptions(sel,withNone){return (withNone?'<option value="">Sin súpe
 
 function productSheet(p,preset){
   const isNew=!p;
-  p=p?clone(p):{id:uid(),name:preset&&preset.name||'',days:7,last:iso(today()),store:(storeList()[0]||{}).id||'',spot:{},note:''};
+  p=p?clone(p):{id:uid(),name:preset&&preset.name||'',days:7,last:iso(today()),store:preset&&preset.store||(storeList()[0]||{}).id||'',spot:Object.assign({},preset&&preset.spot||{}),note:''};
   const ss=storeList();
   const sh=openSheet(`<h2>${isNew?'Nuevo producto':'Editar producto'}</h2><form>
     <div class="field"><label for="pn">Nombre</label><input id="pn" value="${esc(p.name)}" required ${isNew?'autofocus':''}></div>
@@ -563,7 +565,7 @@ function productSheet(p,preset){
         <div class="btns">${isNew&&!status(dup).in?'<button class="btn" data-dw>Añadir el que ya tengo a la lista</button>':''}<button class="btn ghost" data-de>Abrir el que ya tengo</button><button class="btn ghost" data-dx>Volver</button></div>`);
       const dw=d2.querySelector('[data-dw]');if(dw)dw.onclick=()=>{closeSheet();upd(dup,wantCh());toast(dup.name+' añadido a la lista')};
       d2.querySelector('[data-de]').onclick=()=>productSheet(S.products[dup.id]);
-      d2.querySelector('[data-dx]').onclick=()=>productSheet(isNew?null:S.products[p.id],isNew?{name,want:wantIt,onSaved:preset&&preset.onSaved}:undefined);
+      d2.querySelector('[data-dx]').onclick=()=>productSheet(isNew?null:S.products[p.id],isNew?Object.assign({},preset,{name,want:wantIt}):undefined);
       return;
     }
     p.name=name;p.days=Math.max(0,parseInt(pd.value,10)||0);p.store=sh.querySelector('#ps').value;
