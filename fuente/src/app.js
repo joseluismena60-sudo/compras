@@ -455,21 +455,32 @@ function catsSheet(){
   };
   draw();
 }
-function assignSheet(sid,tid,shelfId){
-  const s=S.stores[sid];if(!s)return;const t=tiendas(s).find(x=>x.id===tid);if(!t)return;const x=(t.shelves||[]).find(y=>y.id===shelfId);if(!x)return;
+function placeStart(){const ss=storeList();if(!ss.length){toast('Primero añade un súper');return}if(ss.length===1){mapSheet(ss[0].id,{place:true});return}
+  const sh=openSheet(`<h2>Colocar por estantes</h2><p class="note">¿En qué súper?</p><div class="btns" style="flex-direction:column">${ss.map(s=>`<button class="btn ghost" data-ps="${esc(s.id)}"><span class="dot" style="background:${esc(s.color)}"></span> ${esc(s.name)}</button>`).join('')}</div><div class="btns"><button class="btn ghost" data-x>Cancelar</button></div>`);
+  sh.querySelectorAll('[data-ps]').forEach(b=>b.onclick=()=>mapSheet(b.dataset.ps,{place:true}));sh.querySelector('[data-x]').onclick=closeSheet}
+function assignSheet(sid,tid,shelfId,ao){
+  ao=ao||{};const s=S.stores[sid];if(!s)return;const t=tiendas(s).find(x=>x.id===tid);if(!t)return;const x=(t.shelves||[]).find(y=>y.id===shelfId);if(!x)return;
   const k=spotKey(sid,t);let q='';
-  const sh=openSheet(`<h2>${esc(shelfName(x))}</h2><p class="note">${esc(s.name)} · ${esc(t.name)}. Marca los productos que están en este estante.</p>
+  const sh=openSheet(`<h2>${esc(shelfName(x))}</h2><p class="note">${esc(s.name)} · ${esc(t.name)}. Marca los productos que van en este estante.</p><p class="note" id="asleft"></p>
     <div class="search"><input id="asq" type="search" placeholder="Buscar producto…" autocomplete="off" aria-label="Buscar producto"></div><div id="asl"></div>
     <div class="btns"><button class="btn" data-back>Volver al mapa</button></div>`);
+  const row=(p,on,other)=>{const ps=S.stores[storeOf(p)];return `<label class="check asrow"><input type="checkbox" data-as="${esc(p.id)}" ${on?'checked':''}> <span><b>${esc(p.name)}</b> <span class="note">${ps?esc(ps.name):'sin súper'}${other?' · ahora en el '+esc(shelfShort(other)):''}</span></span></label>`};
   const list=()=>{
-    const ps=Object.values(S.products).filter(p=>!q||norm(p.name).includes(norm(q)));
-    ps.sort((a,b)=>{const ra=a.spot&&a.spot[k]===x.id?0:a.store===sid?1:2,rb=b.spot&&b.spot[k]===x.id?0:b.store===sid?1:2;return ra-rb||catIdx(a)-catIdx(b)||String(a.name).localeCompare(b.name)});
-    sh.querySelector('#asl').innerHTML=ps.slice(0,80).map(p=>{const cur=p.spot&&p.spot[k],on=cur===x.id,other=!on&&cur&&(t.shelves||[]).find(y=>y.id===cur);
-      return `<label class="check asrow"><input type="checkbox" data-as="${esc(p.id)}" ${on?'checked':''}> <span><b>${esc(p.name)}</b>${other?` <span class="note">ahora en el ${esc(shelfShort(other))}</span>`:''}</span></label>`}).join('')||'<p class="note">No hay productos así.</p>';
+    const all=Object.values(S.products).sort((a,b)=>String(a.name).localeCompare(String(b.name),'es',{sensitivity:'base'}));
+    const cur=p=>p.spot&&p.spot[k],shelfX=id=>(t.shelves||[]).find(y=>y.id===id);
+    const here=all.filter(p=>cur(p)===x.id),free=all.filter(p=>!shelfX(cur(p))),else_=all.filter(p=>cur(p)!==x.id&&shelfX(cur(p)));
+    const m=p=>!q||norm(p.name).includes(norm(q));
+    sh.querySelector('#asleft').textContent=free.length?'Quedan '+free.length+' producto'+(free.length>1?'s':'')+' sin estante en esta tienda.':'Todos tus productos tienen estante en esta tienda.';
+    let h='';const H=here.filter(m),F=free.filter(m),E=q?else_.filter(m):[];
+    if(H.length)h+=`<div class="cat">En este estante · ${H.length}</div>`+H.map(p=>row(p,true)).join('');
+    if(F.length)h+=`<div class="cat">Sin estante · ${F.length}</div>`+F.map(p=>row(p,false)).join('');
+    if(E.length)h+=`<div class="cat">En otros estantes</div>`+E.map(p=>row(p,false,shelfX(cur(p)))).join('');
+    if(!q&&else_.length)h+=`<p class="note">${else_.length} producto${else_.length>1?'s están':' está'} en otros estantes. Búscalo para moverlo aquí.</p>`;
+    sh.querySelector('#asl').innerHTML=h||'<p class="note">No hay productos así.</p>';
   };
   sh.querySelector('#asq').oninput=e=>{q=e.target.value;list()};
-  sh.addEventListener('change',e=>{const c=e.target.closest('[data-as]');if(!c)return;const p=S.products[c.dataset.as];const sp=Object.assign({},p.spot||{});if(c.checked)sp[k]=x.id;else if(sp[k]===x.id)delete sp[k];upd(p,{spot:sp})});
-  sh.querySelector('[data-back]').onclick=()=>mapSheet(sid,{pick:x.id});
+  sh.addEventListener('change',e=>{const c=e.target.closest('[data-as]');if(!c)return;const p=S.products[c.dataset.as];const sp=Object.assign({},p.spot||{});if(c.checked)sp[k]=x.id;else if(sp[k]===x.id)delete sp[k];upd(p,{spot:sp});list()});
+  sh.querySelector('[data-back]').onclick=()=>mapSheet(sid,ao.place?{place:true}:{pick:x.id});
   list();
 }
 
@@ -636,7 +647,7 @@ function clash(t,r,except){const cols=t.cols||8,rows=t.rows||10;
 function mapSheet(sid,o){
   o=o||{};if(!S.stores[sid])return;
   if(o.tienda&&o.tienda!==tienda(S.stores[sid]).id)updStore(S.stores[sid],{activeMap:o.tienda});
-  let edit=!!o.edit,mode=null,sel=null,corner=null,q='',pick=o.pick||(o.find?(shelfOf(S.products[o.find],sid)||{}).id||null:null);
+  let placing=!!o.place,edit=!!o.edit,mode=null,sel=null,corner=null,q='',pick=o.pick||(o.find?(shelfOf(S.products[o.find],sid)||{}).id||null:null);
   const sh=openSheet(`<div class="maphead"><h2></h2><button class="mini" data-x aria-label="Cerrar">✕</button></div><div id="brs"></div><div id="mapctl"></div><div class="mapwrap"><div class="map" id="map"></div></div><div id="mapinfo"></div>`);
   sh.classList.add('wide');
   const T=()=>tienda(S.stores[sid]);
@@ -644,13 +655,13 @@ function mapSheet(sid,o){
     const s=S.stores[sid];if(!s){closeSheet();return}
     const t=T(),shs=t.shelves||[],byId=id=>shs.find(x=>x.id===id);
     if(sel&&!byId(sel))sel=null;if(pick&&!byId(pick))pick=null;
-    sh.querySelector('h2').textContent=(edit?'Editar mapa · ':'Mapa · ')+s.name;
+    sh.querySelector('h2').textContent=(edit?'Editar mapa · ':placing?'Colocar productos · ':'Mapa · ')+s.name;
     const ts=tiendas(s);
     let bh=`<div class="branches">${ts.map(b=>`<button class="chip" data-br="${esc(b.id)}" aria-pressed="${b.id===t.id}">${esc(b.name)}</button>`).join('')}<button class="chip" data-bradd>+ Otra tienda</button></div>`;
     if(edit)bh+=`<div class="btns" style="margin-top:4px"><button class="mini" data-brren>Renombrar «${esc(t.name)}»</button>${ts.length>1?'<button class="mini" data-brdel>Eliminar esta tienda</button>':''}</div>`;
     sh.querySelector('#brs').innerHTML=bh;
     const items=Object.values(S.products).filter(p=>storeOf(p)===sid&&status(p).in);
-    const cnt={};items.forEach(p=>{const x=shelfOf(p,sid,t);if(x&&!status(p).got)cnt[x.id]=(cnt[x.id]||0)+1});
+    const cnt={};if(placing)Object.values(S.products).forEach(p=>{const x=shelfOf(p,sid,t);if(x)cnt[x.id]=(cnt[x.id]||0)+1});else items.forEach(p=>{const x=shelfOf(p,sid,t);if(x&&!status(p).got)cnt[x.id]=(cnt[x.id]||0)+1});
     const found=q?Object.values(S.products).filter(p=>norm(p.name).includes(norm(q))).map(p=>(shelfOf(p,sid,t)||{}).id).filter(Boolean):[];
     const c=sh.querySelector('#mapctl');
     if(edit){
@@ -674,6 +685,8 @@ function mapSheet(sid,o){
     let inf='';
     if(!edit){
       if(!shs.length)inf=`<div class="empty">Esta tienda aún no tiene estantes.<div class="btns" style="justify-content:center"><button class="btn" data-medit>Dibujar el mapa</button></div></div>`;
+      else if(placing){const left=Object.values(S.products).filter(p=>!shelfOf(p,sid,t)).length;
+        inf+=`<p class="note">Toca un estante para elegir qué productos van en él. El número de cada estante es cuántos productos tiene.</p><p class="note"><b>${left?'Quedan '+left+' producto'+(left>1?'s':'')+' sin estante en esta tienda.':'Todos tus productos tienen estante en esta tienda.'}</b></p><div class="btns"><button class="btn small ghost" data-medit>Editar mapa</button><button class="btn small" data-pdone>Terminar</button></div>`}
       else{
         if(pick){const x=byId(pick);
           const here=Object.values(S.products).filter(p=>storeOf(p)===sid&&status(p).in&&(shelfOf(p,sid,t)||{}).id===pick).sort((a,b)=>(status(a).got?1:0)-(status(b).got?1:0)||catIdx(a)-catIdx(b)||String(a.name).localeCompare(b.name));
@@ -715,6 +728,7 @@ function mapSheet(sid,o){
       if(out){toast('No se puede hacer más pequeño: hay estantes en el borde. Muévelos antes.');return}
       updTienda(sid,tt);draw()});
     sh.querySelectorAll('[data-medit]').forEach(b=>b.onclick=()=>{edit=true;pick=null;draw()});
+    const pd=g1('[data-pdone]');if(pd)pd.onclick=closeSheet;
     const as=g1('[data-assign]');if(as)as.onclick=()=>assignSheet(sid,t.id,as.dataset.assign);
     const mq=g1('#mq');if(mq)mq.oninput=e=>{q=e.target.value;pick=null;draw()};
   };
@@ -737,6 +751,7 @@ function mapSheet(sid,o){
       corner=null;mode=null;updTienda(sid,tt);draw();return;
     }
     if(edit&&blk){sel=blk.dataset.blk;draw();return}
+    if(!edit&&blk&&placing){assignSheet(sid,T().id,blk.dataset.blk,{place:true});return}
     if(!edit&&blk){pick=blk.dataset.blk===pick?null:blk.dataset.blk;draw();return}
     if(e.target.closest('[data-act=tick]'))setTimeout(draw,0);
   });
@@ -797,6 +812,7 @@ async function act(el){
   switch(a){
     case 'close':updateDoc(doc(fs,'hogares',H),{closedFor:iso(shopDate())}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:iso(shopDate())});render();window.scrollTo(0,0);toast('Lista finalizada');break;
     case 'reopen':updateDoc(doc(fs,'hogares',H),{closedFor:null}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:null});render();break;
+    case 'placeby':placeStart();break;
     case 'sortby':S.sortBy=id;try{localStorage.setItem('compras-sort',id)}catch(e){}render();break;
     case 'lv':S.lv=id;try{localStorage.setItem('compras-lv',id)}catch(e){}window.scrollTo(0,0);render();break;
     case 'xnew':{const n=await askText('Nueva lista extraordinaria','','Ej. Cena de Nochevieja');if(n){const xid='x'+uid();const body={name:n,created:new Date().toISOString(),items:{}};S.extras[xid]=Object.assign({id:xid},body);S.lv=xid;render();setDoc(doc(fs,'hogares',H,'extras',xid),body).catch(fail);setTimeout(()=>$('#addq').focus(),50)}break}
