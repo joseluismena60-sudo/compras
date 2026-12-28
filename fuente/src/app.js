@@ -461,9 +461,8 @@ function placeStart(){const ss=storeList();if(!ss.length){toast('Primero añade 
 function assignSheet(sid,tid,shelfId,ao){
   ao=ao||{};const s=S.stores[sid];if(!s)return;const t=tiendas(s).find(x=>x.id===tid);if(!t)return;const x=(t.shelves||[]).find(y=>y.id===shelfId);if(!x)return;
   const k=spotKey(sid,t);let q='';
-  const sh=openSheet(`<h2>${esc(shelfName(x))}</h2><p class="note">${esc(s.name)} · ${esc(t.name)}. Marca los productos que van en este estante.</p><p class="note" id="asleft"></p>
-    <div class="search"><input id="asq" type="search" placeholder="Buscar producto…" autocomplete="off" aria-label="Buscar producto"></div><div id="asl"></div>
-    <div class="btns"><button class="btn" data-back>Volver al mapa</button></div>`);
+  const sh=openSheet(`<div class="ashead"><h2>${esc(shelfName(x))}</h2><button class="btn small" data-back>Volver al mapa</button></div><p class="note">${esc(s.name)} · ${esc(t.name)}. Marca los productos que van en este estante.</p><p class="note" id="asleft"></p>
+    <div class="search"><input id="asq" type="search" placeholder="Buscar producto…" autocomplete="off" aria-label="Buscar producto"></div><div id="asl"></div>`);
   const row=(p,on,other)=>{const ps=S.stores[storeOf(p)];return `<label class="check asrow"><input type="checkbox" data-as="${esc(p.id)}" ${on?'checked':''}> <span><b>${esc(p.name)}</b> <span class="note">${ps?esc(ps.name):'sin súper'}${other?' · ahora en el '+esc(shelfShort(other)):''}</span></span></label>`};
   const list=()=>{
     const all=Object.values(S.products).sort((a,b)=>String(a.name).localeCompare(String(b.name),'es',{sensitivity:'base'}));
