@@ -65,7 +65,7 @@ const DEFAULT_STORES=[
 async function createHogar(u){
   const hid=rnd(12);
   const b=writeBatch(fs);
-  b.set(doc(fs,'hogares',hid),{owner:u.uid,members:[u.uid],names:{[u.uid]:u.displayName||u.email||'Yo'},code:rnd(10),shopDay:6,created:iso(today()),v2:true,v3:true,v4:true,v5:true,cats:[]});
+  b.set(doc(fs,'hogares',hid),{owner:u.uid,members:[u.uid],names:{[u.uid]:u.displayName||u.email||'Yo'},code:rnd(10),shopDay:6,created:iso(today()),v2:true,v3:true,v4:true,v5:true,v6:true,cats:[]});
   DEFAULT_STORES.forEach(([id,name,color],i)=>b.set(doc(fs,'hogares',hid,'stores',id),{name,color,order:i,v:2,maps:[{id:'m1',name:'Principal',cols:8,rows:10,shelves:[],door:null}],activeMap:'m1'}));
   b.set(doc(fs,'usuarios',u.uid),{hogar:hid});
   await b.commit();
@@ -111,6 +111,8 @@ async function login(){
 
 /* ---------- lógica de fechas ---------- */
 function rawShop(){const t=today();const sd=S.config.shopDay==null?6:+S.config.shopDay;return add(t,(sd-t.getDay()+7)%7)}
+/* la compra que se está haciendo: hasta 3 días después del sábado anterior (si no se cerró) cuenta como ese sábado */
+function shopNow(){const cur=shopDate(),prev=add(cur,-7),dn=S.hogar&&S.hogar.doneFor;const d=diff(today(),prev);return(d>=0&&d<=3&&(!dn||iso(prev)>dn))?prev:cur}
 function shopDate(){let d=rawShop();const dn=S.hogar&&S.hogar.doneFor;if(dn)while(iso(d)<=dn)d=add(d,7);return d}
 function dueOf(p){return p.days>0&&p.last?add(parse(p.last),+p.days):null}
 function status(p){
@@ -252,7 +254,16 @@ function cleanShelves(stores,products){
   return{stores:ns,products:np};
 }
 let migrating=false;
+/* 29-dic: lo comprado cuenta desde el sábado de esa compra. Corrige una vez lo que se cerró con fecha real posterior (se guarda en lastReal) */
+let fixed6=false;
+function maybeFix6(){
+  if(fixed6||!S.hogar||S.hogar.v6||S.mode!=='ready'||!H||!S.hogar.v5)return;fixed6=true;
+  const dn=S.hogar.doneFor;
+  if(dn)Object.values(S.products).filter(p=>p.gotFor===dn&&p.last&&p.last>dn).forEach(p=>upd(p,{last:dn,lastReal:p.last}));
+  S.hogar=Object.assign({},S.hogar,{v6:true});updateDoc(doc(fs,'hogares',H),{v6:true}).catch(fail);
+}
 async function maybeMigrate(){
+  maybeFix6();
   if(migrating||!S.hogar||S.hogar.v5||S.mode!=='ready'||!H)return;
   migrating=true;S.migrating=true;render();
   try{
@@ -791,7 +802,7 @@ function toast(m){let t=$('.toast');if(!t){t=document.createElement('div');t.cla
 function tick(p){
   const shopI=iso(shopDate());
   if(p.gotFor===shopI){upd(p,{gotFor:null,last:p.prevLast===undefined?p.last:p.prevLast,want:!!p.prevWant,snooze:p.prevSnooze||null});return}
-  upd(p,{gotFor:shopI,prevLast:p.last||null,prevWant:!!p.want,prevSnooze:p.snooze||null,last:iso(today()),want:false,snooze:null});
+  upd(p,{gotFor:shopI,prevLast:p.last||null,prevWant:!!p.want,prevSnooze:p.snooze||null,last:iso(shopNow()),want:false,snooze:null});
 }
 
 function xSet(X,iid,val){const items=Object.assign({},X.items||{});if(val)items[iid]=val;else delete items[iid];S.extras[X.id]=Object.assign({},X,{items});render();
@@ -831,11 +842,11 @@ async function act(el){
   switch(a){
     case 'shopdone':{
       /* la compra que se cierra: si estás hasta 3 días después del día de compra anterior y no estaba cerrada, cuenta como esa (compra con retraso) */
-      const cur=shopDate(),prev=add(cur,-7),dn=S.hogar&&S.hogar.doneFor;
-      const closed=(diff(today(),prev)>=0&&diff(today(),prev)<=3&&(!dn||iso(prev)>dn))?prev:cur,nx=add(closed,7);
+      const cur=shopDate(),dn=S.hogar&&S.hogar.doneFor;
+      const closed=shopNow(),nx=add(closed,7);
       const left=Object.values(S.products).filter(p=>{const st=status(p);return st.in&&!st.got}).length;
       if(!await askConfirm('Compra finalizada','Se cierra la compra del '+fmt(closed)+' y pasas a la del '+fmt(nx)+'.'+(left?' '+left+(left>1?' productos sin coger seguirán':' producto sin coger seguirá')+' en la lista.':''),'Finalizar'))break;
-      if(iso(closed)!==iso(cur))Object.values(S.products).filter(p=>p.gotFor===iso(cur)).forEach(p=>upd(p,{gotFor:iso(closed)}));
+      if(iso(closed)!==iso(cur))Object.values(S.products).filter(p=>p.gotFor===iso(cur)).forEach(p=>upd(p,Object.assign({gotFor:iso(closed)},p.last&&p.last>iso(closed)?{last:iso(closed),lastReal:p.last}:{})));
       const ch={doneFor:iso(closed),closedFor:null,undoDone:{prev:dn||null,from:iso(cur)}};S.hogar=Object.assign({},S.hogar,ch);render();window.scrollTo(0,0);updateDoc(doc(fs,'hogares',H),ch).catch(fail);toast('Ya ves la lista del '+fmt(nx));break}
     case 'shopundo':{const u=S.hogar.undoDone,dn=S.hogar.doneFor;let ch;
       if(u){if(u.from!==dn)Object.values(S.products).filter(p=>p.gotFor===dn).forEach(p=>upd(p,{gotFor:u.from}));ch={doneFor:u.prev,undoDone:null}}
