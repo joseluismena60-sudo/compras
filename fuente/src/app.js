@@ -348,7 +348,7 @@ function renderExtra(X){
   $('#listBody').innerHTML=h;
 }
 function doneHtml(){
-  const back=S.hogar&&S.hogar.doneFor&&iso(rawShop())<=S.hogar.doneFor;
+  const H_=S.hogar||{},back=H_.doneFor&&(H_.undoDone?iso(rawShop())<=iso(add(parse(H_.doneFor),7)):iso(rawShop())<=H_.doneFor);
   return `<div class="btns"><button class="btn donebtn" style="flex:1" data-act="shopdone">✓ Compra finalizada</button></div><p class="note" style="text-align:center;margin-top:2px">Pasa a la lista de la próxima compra. Lo que no hayas cogido seguirá en ella.${back?` <button class="linkbtn" data-act="shopundo">Volver a la compra anterior</button>`:''}</p>`}
 function renderList(){
   const X=S.extras[S.lv];if(X){renderExtra(X);return}
@@ -829,10 +829,18 @@ async function act(el){
   const a=el.dataset.act,id=el.dataset.id,p=S.products[id],s=S.stores[id];
   const ci=+el.dataset.c,si=+el.dataset.s;
   switch(a){
-    case 'shopdone':{const cur=shopDate(),nx=add(cur,7);const left=Object.values(S.products).filter(p=>{const st=status(p);return st.in&&!st.got}).length;
-      if(!await askConfirm('Compra finalizada','Se cierra la compra del '+fmt(cur)+' y pasas a la del '+fmt(nx)+'.'+(left?' '+left+(left>1?' productos sin coger seguirán':' producto sin coger seguirá')+' en la lista.':''),'Finalizar'))break;
-      const ch={doneFor:iso(cur),closedFor:null};S.hogar=Object.assign({},S.hogar,ch);render();window.scrollTo(0,0);updateDoc(doc(fs,'hogares',H),ch).catch(fail);toast('Ya ves la lista del '+fmt(nx));break}
-    case 'shopundo':{const prev=add(shopDate(),-7);const ch={doneFor:iso(add(prev,-7))};S.hogar=Object.assign({},S.hogar,ch);render();window.scrollTo(0,0);updateDoc(doc(fs,'hogares',H),ch).catch(fail);toast('Vuelves a la compra del '+fmt(shopDate()));break}
+    case 'shopdone':{
+      /* la compra que se cierra: si estás hasta 3 días después del día de compra anterior y no estaba cerrada, cuenta como esa (compra con retraso) */
+      const cur=shopDate(),prev=add(cur,-7),dn=S.hogar&&S.hogar.doneFor;
+      const closed=(diff(today(),prev)>=0&&diff(today(),prev)<=3&&(!dn||iso(prev)>dn))?prev:cur,nx=add(closed,7);
+      const left=Object.values(S.products).filter(p=>{const st=status(p);return st.in&&!st.got}).length;
+      if(!await askConfirm('Compra finalizada','Se cierra la compra del '+fmt(closed)+' y pasas a la del '+fmt(nx)+'.'+(left?' '+left+(left>1?' productos sin coger seguirán':' producto sin coger seguirá')+' en la lista.':''),'Finalizar'))break;
+      if(iso(closed)!==iso(cur))Object.values(S.products).filter(p=>p.gotFor===iso(cur)).forEach(p=>upd(p,{gotFor:iso(closed)}));
+      const ch={doneFor:iso(closed),closedFor:null,undoDone:{prev:dn||null,from:iso(cur)}};S.hogar=Object.assign({},S.hogar,ch);render();window.scrollTo(0,0);updateDoc(doc(fs,'hogares',H),ch).catch(fail);toast('Ya ves la lista del '+fmt(nx));break}
+    case 'shopundo':{const u=S.hogar.undoDone,dn=S.hogar.doneFor;let ch;
+      if(u){if(u.from!==dn)Object.values(S.products).filter(p=>p.gotFor===dn).forEach(p=>upd(p,{gotFor:u.from}));ch={doneFor:u.prev,undoDone:null}}
+      else ch={doneFor:null,undoDone:null};
+      S.hogar=Object.assign({},S.hogar,ch);render();window.scrollTo(0,0);updateDoc(doc(fs,'hogares',H),ch).catch(fail);toast('Vuelves a la compra del '+fmt(shopDate()));break}
     case 'close':updateDoc(doc(fs,'hogares',H),{closedFor:iso(shopDate())}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:iso(shopDate())});render();window.scrollTo(0,0);toast('Lista finalizada');break;
     case 'reopen':updateDoc(doc(fs,'hogares',H),{closedFor:null}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:null});render();break;
     case 'placeby':placeStart();break;
