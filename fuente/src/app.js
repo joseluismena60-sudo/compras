@@ -658,7 +658,7 @@ function mapSheet(sid,o){
   o=o||{};if(!S.stores[sid])return;
   if(o.tienda&&o.tienda!==tienda(S.stores[sid]).id)updStore(S.stores[sid],{activeMap:o.tienda});
   let placing=!!o.place,edit=!!o.edit,mode=null,sel=null,corner=null,q='',pick=o.pick||(o.find?(shelfOf(S.products[o.find],sid)||{}).id||null:null);
-  const sh=openSheet(`<div class="maphead"><h2></h2><button class="mini" data-x aria-label="Cerrar">✕</button></div><div id="brs"></div><div id="mapctl"></div><div class="zoombar"><span class="note">Tamaño</span><button class="mini" data-zoom="-1" aria-label="Más pequeño">−</button><span class="note" id="zl"></span><button class="mini" data-zoom="1" aria-label="Más grande">+</button></div><div class="mapwrap"><div class="map" id="map"></div></div><div id="mapinfo"></div>`);
+  const sh=openSheet(`<div class="maphead"><h2></h2><button class="mini" data-x aria-label="Cerrar">✕</button></div><div id="brs"></div><div id="mapctl"></div><div class="zoombar"><span class="note">Tamaño</span><button class="mini" data-zoom="-1" aria-label="Más pequeño">−</button><span class="note" id="zl"></span><button class="mini" data-zoom="1" aria-label="Más grande">+</button></div><div class="mapwrap"><div class="map" id="map"></div></div><div id="mapinfo"></div><div id="pop" class="pop" hidden></div>`);
   sh.classList.add('wide');
   const T=()=>tienda(S.stores[sid]);
   const draw=()=>{
@@ -692,16 +692,17 @@ function mapSheet(sid,o){
     shs.filter(x=>x.x!=null).forEach(x=>{const n=cnt[x.id]||0,isH=found.includes(x.id)||x.id===pick;
       g+=`<button class="blk ${x.w*x.h<2?(x.name?'tiny named':'tiny'):x.w>x.h?'hz':x.h>x.w?'vt':''} ${n&&!edit?'has':''} ${isH&&!edit?'hl':''} ${edit&&x.id===sel?'sel':''}" data-blk="${esc(x.id)}" style="grid-column:${x.x}/span ${x.w};grid-row:${x.y}/span ${x.h}" aria-label="${esc(shelfName(x))}"><span class="bn">${x.n}</span>${x.name?`<span>${esc(x.name)}</span>`:''}${n&&!edit?`<b>${n}</b>`:''}</button>`});
     map.innerHTML=g;
-    let inf='';
+    let inf='',pop='';
     if(!edit){
       if(!shs.length)inf=`<div class="empty">Esta tienda aún no tiene estantes.<div class="btns" style="justify-content:center"><button class="btn" data-medit>Dibujar el mapa</button></div></div>`;
       else if(placing){const left=Object.values(S.products).filter(p=>!shelfOf(p,sid,t)).length;
         inf+=`<p class="note">Toca un estante para elegir qué productos van en él. El número de cada estante es cuántos productos tiene.</p><p class="note"><b>${left?'Quedan '+left+' producto'+(left>1?'s':'')+' sin estante en esta tienda.':'Todos tus productos tienen estante en esta tienda.'}</b></p><div class="btns"><button class="btn small ghost" data-medit>Editar mapa</button><button class="btn small" data-pdone>Terminar</button></div>`}
       else{
+        if(pick)inf+=`<p class="note">Toca otro estante, o cierra la ventana para volver al mapa.</p>`;
         if(pick){const x=byId(pick);
           const here=Object.values(S.products).filter(p=>storeOf(p)===sid&&status(p).in&&(shelfOf(p,sid,t)||{}).id===pick).sort((a,b)=>(status(a).got?1:0)-(status(b).got?1:0)||catIdx(a)-catIdx(b)||String(a.name).localeCompare(b.name));
           const pn=here.filter(p=>!status(p).got).length;
-          inf+=`<h3 class="mh">${esc(shelfName(x))}</h3><p class="note" style="margin:0">${here.length?(pn?'Tienes que coger '+pn+(pn>1?' productos':' producto')+' aquí.':'Ya lo tienes todo de este estante.'):''}</p>`+(here.length?here.map(p=>rowHtml(p,status(p),sid,true)).join(''):'<p class="note">Nada de tu lista en este estante.</p>')+`<div class="btns"><button class="btn small" data-assign="${esc(pick)}">Asignar productos a este estante</button></div>`;
+          pop=`<div class="pophead"><h3 class="mh">${esc(shelfName(x))}</h3><button class="popx" data-popx aria-label="Cerrar">✕</button></div>`;pop+=`<p class="note" style="margin:0">${here.length?(pn?'Tienes que coger '+pn+(pn>1?' productos':' producto')+' aquí.':'Ya lo tienes todo de este estante.'):''}</p>`+(here.length?here.map(p=>rowHtml(p,status(p),sid,true)).join(''):'<p class="note">Nada de tu lista en este estante.</p>')+`<div class="btns"><button class="btn small" data-assign="${esc(pick)}">Asignar productos a este estante</button></div>`;
         }else if(q){
           const ps=Object.values(S.products).filter(p=>norm(p.name).includes(norm(q)));
           inf+=ps.length?ps.slice(0,8).map(p=>{const x=shelfOf(p,sid,t);return `<p class="note">${esc(p.name)}: ${x?'<b>'+esc(shelfName(x))+'</b>':'sin estante en esta tienda'}</p>`}).join(''):'<p class="note">No hay ningún producto así.</p>';
@@ -712,6 +713,7 @@ function mapSheet(sid,o){
       }
     }
     sh.querySelector('#mapinfo').innerHTML=inf;
+    const pe=sh.querySelector('#pop');pe.innerHTML=pop?`<div class="popbg" data-popx></div><div class="popcard" role="dialog" aria-modal="true">${pop}</div>`:'';pe.hidden=!pop;
     bind(t);
   };
   const bind=t=>{
@@ -743,6 +745,7 @@ function mapSheet(sid,o){
     const mq=g1('#mq');if(mq)mq.oninput=e=>{q=e.target.value;pick=null;draw()};
   };
   sh.addEventListener('click',e=>{
+    if(e.target.closest('[data-popx]')){pick=null;draw();return}
     const cell=e.target.closest('[data-cx]'),blk=e.target.closest('[data-blk]');
     if(edit&&mode&&(cell||blk)){
       const t=T(),map=sh.querySelector('#map').getBoundingClientRect(),cols=t.cols||8,rows=t.rows||10;

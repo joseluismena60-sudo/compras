@@ -175,6 +175,13 @@ nav.tabs button[aria-current=page] svg{color:var(--band)}
 .postbox{margin:22px 0 8px;padding:12px 12px 6px;border-radius:16px;background:light-dark(#eef1fb,#1a1f2e);border:2px dashed light-dark(#9aa6d6,#4a5688)}
 .posth{margin:0 0 2px;font:700 18px Outfit,sans-serif;color:light-dark(#33408a,#aab6f0)}
 .postbox .row{background:var(--card)}
+.pop{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.pop[hidden]{display:none}
+.popbg{position:absolute;inset:0;background:rgba(0,0,0,.35)}
+.popcard{position:relative;width:100%;max-width:720px;max-height:70vh;overflow:auto;background:var(--bg);border-radius:20px 20px 0 0;padding:6px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.25)}
+.pophead{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;background:var(--bg);padding:10px 0 6px}
+.pophead .mh{flex:1;margin:0}
+.popx{width:48px;height:48px;border-radius:50%;background:var(--chip);font-size:22px;font-weight:700;flex:none}
 </style>
 </head>
 <body>
