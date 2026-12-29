@@ -653,11 +653,12 @@ function clash(t,r,except){const cols=t.cols||8,rows=t.rows||10;
   if(except!=='door'&&t.door&&hits(r,t.door))return 'Ahí está la entrada.';
   if(except==='door'&&(t.shelves||[]).some(x=>x.x!=null&&hits(r,x)))return 'La entrada no puede pisar un estante.';
   return null}
+function mapZoom(){let z=56;try{z=+localStorage.getItem('compras-zoom')||56}catch(e){}return Math.max(32,Math.min(110,z))}
 function mapSheet(sid,o){
   o=o||{};if(!S.stores[sid])return;
   if(o.tienda&&o.tienda!==tienda(S.stores[sid]).id)updStore(S.stores[sid],{activeMap:o.tienda});
   let placing=!!o.place,edit=!!o.edit,mode=null,sel=null,corner=null,q='',pick=o.pick||(o.find?(shelfOf(S.products[o.find],sid)||{}).id||null:null);
-  const sh=openSheet(`<div class="maphead"><h2></h2><button class="mini" data-x aria-label="Cerrar">✕</button></div><div id="brs"></div><div id="mapctl"></div><div class="mapwrap"><div class="map" id="map"></div></div><div id="mapinfo"></div>`);
+  const sh=openSheet(`<div class="maphead"><h2></h2><button class="mini" data-x aria-label="Cerrar">✕</button></div><div id="brs"></div><div id="mapctl"></div><div class="zoombar"><span class="note">Tamaño</span><button class="mini" data-zoom="-1" aria-label="Más pequeño">−</button><span class="note" id="zl"></span><button class="mini" data-zoom="1" aria-label="Más grande">+</button></div><div class="mapwrap"><div class="map" id="map"></div></div><div id="mapinfo"></div>`);
   sh.classList.add('wide');
   const T=()=>tienda(S.stores[sid]);
   const draw=()=>{
@@ -684,7 +685,7 @@ function mapSheet(sid,o){
         <div class="btns" style="margin-top:4px"><span class="note" style="align-self:center">Tamaño del plano</span><button class="mini" data-gs="c-">− ancho</button><button class="mini" data-gs="c+">+ ancho</button><button class="mini" data-gs="r-">− largo</button><button class="mini" data-gs="r+">+ largo</button></div>`;
     }else if(!c.querySelector('#mq'))c.innerHTML=`<div class="search"><input id="mq" type="search" placeholder="¿Dónde está…?" value="${esc(q)}" autocomplete="off" aria-label="Buscar producto en el mapa"></div>`;
     const map=sh.querySelector('#map'),cols=t.cols||8,rows=t.rows||10;
-    map.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;map.style.gridTemplateRows=`repeat(${rows},40px)`;map.style.aspectRatio='';
+    const Z=mapZoom();map.style.gridTemplateColumns=`repeat(${cols},${Z}px)`;map.style.gridTemplateRows=`repeat(${rows},${Math.round(Z*.8)}px)`;map.style.width='max-content';map.style.aspectRatio='';sh.querySelector('#zl').textContent=Math.round(Z/56*100)+'%';
     let g='';
     if(edit)for(let y=1;y<=rows;y++)for(let x=1;x<=cols;x++)g+=`<button class="cell ${corner&&corner.x===x&&corner.y===y?'on':''}" data-cx="${x}" data-cy="${y}" style="grid-column:${x};grid-row:${y}" aria-label="Casilla ${x},${y}"></button>`;
     if(t.door)g+=`<div class="blk door ${t.door.h>t.door.w?'vt':''}" style="grid-column:${t.door.x}/span ${t.door.w};grid-row:${t.door.y}/span ${t.door.h}"><span>Entrada</span></div>`;
@@ -764,6 +765,7 @@ function mapSheet(sid,o){
     if(!edit&&blk){pick=blk.dataset.blk===pick?null:blk.dataset.blk;draw();return}
     if(e.target.closest('[data-act=tick]'))setTimeout(draw,0);
   });
+  sh.querySelectorAll('[data-zoom]').forEach(b=>b.onclick=()=>{const z=Math.max(32,Math.min(110,mapZoom()+12*+b.dataset.zoom));try{localStorage.setItem('compras-zoom',z)}catch(e){}draw()});
   sh.querySelector('[data-x]').onclick=closeSheet;
   draw();
   if(o.find||o.pick){const b=sh.querySelector('.blk.hl');b&&b.scrollIntoView({block:'center'})}
