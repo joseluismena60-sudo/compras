@@ -651,7 +651,7 @@ function itemSheet(p){
   sh.querySelector('#is').onchange=e=>{upd(p,{store:e.target.value});const s=S.stores[e.target.value];toast(s?'Desde ahora lo comprarás en '+s.name:'Sin súper asignado')};
   const uw=sh.querySelector('[data-unwant]');if(uw)uw.onclick=()=>{closeSheet();upd(p,{want:false})};
   sh.querySelector('[data-edit]').onclick=()=>productSheet(S.products[p.id]);
-  const mb=sh.querySelector('[data-map]');if(mb)mb.onclick=()=>mapSheet(storeOf(p),{find:p.id});
+  const mb=sh.querySelector('[data-map]');if(mb)mb.onclick=()=>mapSheet(storeOf(p),{find:p.id,inv:false});
   sh.querySelector('[data-x]').onclick=closeSheet;
 }
 
@@ -678,6 +678,7 @@ function mapZoom(){let z=56;try{z=+localStorage.getItem('compras-zoom')||56}catc
 function mapSheet(sid,o){
   o=o||{};if(!S.stores[sid])return;
   if(o.tienda&&o.tienda!==tienda(S.stores[sid]).id)updStore(S.stores[sid],{activeMap:o.tienda});
+  if(o.inv!=null)S.mapInv=!!o.inv;const inv=!!S.mapInv&&!o.place;
   let placing=!!o.place,edit=!!o.edit,mode=null,sel=null,corner=null,q='',pick=o.pick||(o.find?(shelfOf(S.products[o.find],sid)||{}).id||null:null);
   const sh=openSheet(`<div class="maphead"><h2></h2><button class="mini" data-x aria-label="Cerrar">✕</button></div><div id="brs"></div><div id="mapctl"></div><div class="zoombar"><span class="note">Tamaño</span><button class="mini" data-zoom="-1" aria-label="Más pequeño">−</button><span class="note" id="zl"></span><button class="mini" data-zoom="1" aria-label="Más grande">+</button></div><div class="mapwrap"><div class="map" id="map"></div></div><div id="mapinfo"></div><div id="pop" class="pop" hidden></div>`);
   sh.classList.add('wide');
@@ -686,13 +687,13 @@ function mapSheet(sid,o){
     const s=S.stores[sid];if(!s){closeSheet();return}
     const t=T(),shs=t.shelves||[],byId=id=>shs.find(x=>x.id===id);
     if(sel&&!byId(sel))sel=null;if(pick&&!byId(pick))pick=null;
-    sh.querySelector('h2').textContent=(edit?'Editar mapa · ':placing?'Colocar productos · ':'Mapa · ')+s.name;
+    sh.querySelector('h2').textContent=(edit?'Editar mapa · ':placing?'Colocar productos · ':inv?'Estanterías · ':'Mapa de la compra · ')+s.name;
     const ts=tiendas(s);
     let bh=`<div class="branches">${ts.map(b=>`<button class="chip" data-br="${esc(b.id)}" aria-pressed="${b.id===t.id}">${esc(b.name)}</button>`).join('')}<button class="chip" data-bradd>+ Otra tienda</button></div>`;
     if(edit)bh+=`<div class="btns" style="margin-top:4px"><button class="mini" data-brren>Renombrar «${esc(t.name)}»</button>${ts.length>1?'<button class="mini" data-brdel>Eliminar esta tienda</button>':''}</div>`;
     sh.querySelector('#brs').innerHTML=bh;
     const items=Object.values(S.products).filter(p=>storeOf(p)===sid&&status(p).in);
-    const cnt={};if(placing)Object.values(S.products).forEach(p=>{const x=shelfOf(p,sid,t);if(x)cnt[x.id]=(cnt[x.id]||0)+1});else items.forEach(p=>{const x=shelfOf(p,sid,t);if(x&&!status(p).got)cnt[x.id]=(cnt[x.id]||0)+1});
+    const cnt={};if(placing||inv)Object.values(S.products).forEach(p=>{const x=shelfOf(p,sid,t);if(x)cnt[x.id]=(cnt[x.id]||0)+1});else items.forEach(p=>{const x=shelfOf(p,sid,t);if(x&&!status(p).got)cnt[x.id]=(cnt[x.id]||0)+1});
     const found=q?Object.values(S.products).filter(p=>norm(p.name).includes(norm(q))).map(p=>(shelfOf(p,sid,t)||{}).id).filter(Boolean):[];
     const c=sh.querySelector('#mapctl');
     if(edit){
@@ -720,16 +721,21 @@ function mapSheet(sid,o){
         inf+=`<p class="note">Toca un estante para elegir qué productos van en él. El número de cada estante es cuántos productos tiene.</p><p class="note"><b>${left?'Quedan '+left+' producto'+(left>1?'s':'')+' sin estante en esta tienda.':'Todos tus productos tienen estante en esta tienda.'}</b></p><div class="btns"><button class="btn small ghost" data-medit>Editar mapa</button><button class="btn small" data-pdone>Terminar</button></div>`}
       else{
         if(pick)inf+=`<p class="note">Toca otro estante, o cierra la ventana para volver al mapa.</p>`;
-        if(pick){const x=byId(pick);
+        if(pick&&inv){const x=byId(pick);
+          const here=Object.values(S.products).filter(p=>(shelfOf(p,sid,t)||{}).id===pick).sort((a,b)=>String(a.name).localeCompare(String(b.name),'es',{sensitivity:'base'}));
+          pop=`<div class="pophead"><h3 class="mh">${esc(shelfName(x))}</h3><button class="popx" data-popx aria-label="Cerrar">✕</button></div><p class="note" style="margin:0">${here.length?here.length+(here.length>1?' productos':' producto')+' en este estante.':'Este estante aún no tiene productos.'}</p>`+here.map(p=>{const ps=S.stores[storeOf(p)],c=catOf(p);return `<div class="row"><button class="main" style="padding-left:14px" data-act="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${ps?esc(ps.name):'Sin súper'}${c?' · '+esc(c.name):''}</small></button></div>`}).join('')+`<div class="btns"><button class="btn small" data-assign="${esc(pick)}">Asignar productos a este estante</button></div>`;
+        }else if(pick){const x=byId(pick);
           const here=Object.values(S.products).filter(p=>storeOf(p)===sid&&status(p).in&&(shelfOf(p,sid,t)||{}).id===pick).sort((a,b)=>(status(a).got?1:0)-(status(b).got?1:0)||catIdx(a)-catIdx(b)||String(a.name).localeCompare(b.name));
           const pn=here.filter(p=>!status(p).got).length;
           pop=`<div class="pophead"><h3 class="mh">${esc(shelfName(x))}</h3><button class="popx" data-popx aria-label="Cerrar">✕</button></div>`;pop+=`<p class="note" style="margin:0">${here.length?(pn?'Tienes que coger '+pn+(pn>1?' productos':' producto')+' aquí.':'Ya lo tienes todo de este estante.'):''}</p>`+(here.length?here.map(p=>rowHtml(p,status(p),sid,true)).join(''):'<p class="note">Nada de tu lista en este estante.</p>')+`<div class="btns"><button class="btn small" data-assign="${esc(pick)}">Asignar productos a este estante</button></div>`;
         }else if(q){
           const ps=Object.values(S.products).filter(p=>norm(p.name).includes(norm(q)));
           inf+=ps.length?ps.slice(0,8).map(p=>{const x=shelfOf(p,sid,t);return `<p class="note">${esc(p.name)}: ${x?'<b>'+esc(shelfName(x))+'</b>':'sin estante en esta tienda'}</p>`}).join(''):'<p class="note">No hay ningún producto así.</p>';
-        }else inf+=`<p class="note">En naranja, los estantes con cosas de tu lista y cuántas te faltan. Toca un estante para ver qué hay o para asignarle productos.</p>`;
-        const lost=items.filter(p=>!shelfOf(p,sid,t)&&!status(p).got).length;
-        if(lost)inf+=`<p class="note">${lost} producto${lost>1?'s':''} de la lista sin estante en esta tienda.</p>`;
+        }else if(inv)inf+=`<p class="note">Ves <b>todos tus productos</b>, estén o no en la lista: el número de cada estante es cuántos productos tiene. Toca uno para verlos.</p>`;
+        else inf+=`<p class="note">Ves <b>la lista de la compra</b>: en naranja, los estantes con cosas de tu lista y cuántas te faltan. Toca un estante para ver qué hay o para asignarle productos.</p>`;
+        if(inv){const lostA=Object.values(S.products).filter(p=>storeOf(p)===sid&&!shelfOf(p,sid,t)).length;if(lostA)inf+=`<p class="note">${lostA} producto${lostA>1?'s':''} de este súper sin estante en esta tienda.</p>`}
+        else{const lost=items.filter(p=>!shelfOf(p,sid,t)&&!status(p).got).length;
+        if(lost)inf+=`<p class="note">${lost} producto${lost>1?'s':''} de la lista sin estante en esta tienda.</p>`}
         inf+=`<div class="btns"><button class="btn small ghost" data-medit>Editar mapa</button></div>`;
       }
     }
@@ -879,7 +885,7 @@ async function act(el){
     case 'addopen':S.addOpen=true;renderList();$('#addq').focus();break;
     case 'bannerx':S.newBanner=null;renderList();break;
     case 'notif':if('Notification' in window){Notification.requestPermission().then(()=>renderCfg())}break;
-    case 'map':mapSheet(id);break;
+    case 'map':mapSheet(id,{inv:false});break;
     case 'wake':if(p){const st=status(p);if(st.sleep){upd(p,Object.assign(wantCh(),{snooze:null}));toast(p.name+' añadido a la lista')}else{upd(p,{snooze:null});toast(p.name+' despierto')}}break;
     case 'want':p&&upd(p,wantCh());toast('Añadido a la lista');break;
     case 'newprod':productSheet(null,{name:el.dataset.name||''});break;
@@ -890,8 +896,8 @@ async function act(el){
     case 'sup':case 'sdown':{const ss=storeList();const i=ss.findIndex(x=>x.id===id);const j=a==='sup'?i-1:i+1;if(ss[j]){ss.splice(j,0,ss.splice(i,1)[0]);ss.forEach((x,k)=>{if((x.order||0)!==k)updStore(x,{order:k})})}break}
     case 'sdel':{if(await askConfirm('Eliminar '+s.name,'Sus productos se quedarán sin súper asignado, pero no se borran.'))remove('stores',id);break}
     case 'cats':catsSheet();break;
-    case 'mapt':mapSheet(id,{tienda:el.dataset.t});break;
-    case 'mappick':mapSheet(id,{pick:el.dataset.shelf});break;
+    case 'mapt':mapSheet(id,{tienda:el.dataset.t,inv:true});break;
+    case 'mappick':mapSheet(id,{pick:el.dataset.shelf,inv:false});break;
     case 'tadd':{const n=await askText('Nueva tienda de '+s.name,'','Ej. Mercadona del centro');if(n){updTienda(id,{id:'m'+uid(),name:n,cols:8,rows:10,shelves:[],door:null});mapSheet(id,{edit:true})}break}
     case 'download':download();break;
     case 'copyjson':try{await navigator.clipboard.writeText(backupJson());toast('Copia copiada al portapapeles')}catch(e){toast('No se pudo copiar')}break;
