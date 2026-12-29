@@ -377,9 +377,12 @@ function renderList(){
   if(closed){
     h+=`<div class="closedbar"><span>Lista finalizada: solo ves lo que hay que comprar.</span><button class="mini" data-act="addopen">+ Añadir</button><button class="mini" data-act="reopen">Reabrir</button></div>`;
   }else{
-    const rest=rows.filter(x=>!x[1].in&&!x[1].sleep&&(S.filter==='all'||storeOf(x[0])===S.filter));
+    const all_=rows.filter(x=>!x[1].in&&!x[1].sleep&&(S.filter==='all'||storeOf(x[0])===S.filter));
+    const post=all_.filter(x=>x[1].snoozed),rest=all_.filter(x=>!x[1].snoozed);
     const sOrd=sid=>{const x=S.stores[sid];return x?(x.order||0):1e9};
     rest.sort((a,b)=>{const sa=storeOf(a[0]),sb=storeOf(b[0]);return sOrd(sa)-sOrd(sb)||String(sa).localeCompare(sb)||catIdx(a[0])-catIdx(b[0])||String(a[0].name).localeCompare(b[0].name)});
+    post.sort((a,b)=>(a[1].eff-b[1].eff)||String(a[0].name).localeCompare(b[0].name));
+    const orow=(p,why,xs)=>`<div class="row other">${thumb(p)}<button class="main" style="padding-left:14px" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(why)}${xs?' · '+esc(shelfName(xs)):''}</small></button><div class="side"><button class="addbtn" data-act="want" data-id="${esc(p.id)}" aria-label="Añadir ${esc(p.name)} a la lista">+</button></div></div>`;
     let lastS=null,lastC=null;
     if(inl.length)h+=`<div class="btns"><button class="btn" style="flex:1" data-act="close">Finalizar lista</button></div>`;
     if(rest.length){
@@ -387,8 +390,13 @@ function renderList(){
       rest.forEach(x=>{const p=x[0];const s=S.stores[storeOf(p)];const st=x[1];const c=catOf(p),xs=shelfOf(p,storeOf(p)),pl={cat:c?c.name:'Sin categoría de casa',shelf:''};
         if(storeOf(p)!==lastS){lastS=storeOf(p);lastC={};h+=`<div class="store"><h2><span class="dot" style="background:${esc(s?s.color:'#888')}"></span>${esc(s?s.name:'Sin súper')}</h2></div>`}
         h+=heads(pl,lastC);
-        const why=st.next?st.why:st.snoozed?'Pospuesto hasta el '+fmt(st.eff):st.eff?'Le quedan ~'+diff(st.eff,today())+' días':'Solo a mano';
-        h+=`<div class="row other">${thumb(p)}<button class="main" style="padding-left:14px" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(why)}${xs?' · '+esc(shelfName(xs)):''}</small></button><div class="side"><button class="addbtn" data-act="want" data-id="${esc(p.id)}" aria-label="Añadir ${esc(p.name)} a la lista">+</button></div></div>`});
+        const why=st.next?st.why:st.eff?'Le quedan ~'+diff(st.eff,today())+' días':'Solo a mano';
+        h+=orow(p,why,xs)});
+    }
+    if(post.length){
+      h+=`<section class="postbox" aria-label="Pospuestos"><h2 class="posth">Pospuestos · ${post.length}</h2><p class="note">Los has pospuesto. Vuelven solos a la lista en la fecha indicada, o toca + para añadirlos ya.</p>`;
+      post.forEach(x=>{const p=x[0],s=S.stores[storeOf(p)];h+=orow(p,'Vuelve el '+fmt(x[1].eff)+(s?' · '+s.name:''),null)});
+      h+='</section>';
     }
   }
   if(S.newBanner)h=`<div class="newbanner" role="status"><span>${esc(S.newBanner)}</span><button class="mini" data-act="bannerx">Vale</button></div>`+h;
