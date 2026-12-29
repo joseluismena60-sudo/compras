@@ -438,9 +438,10 @@ function renderProds(){
   const vs=S.pview==='shelf'&&S.stores[S.pstore]?S.stores[S.pstore]:null,vt=vs?tienda(vs):null;
   $('#pview').innerHTML=`<span class="note">Ver por</span><div class="seg" role="group" aria-label="Ver productos por"><button data-act="pview" data-id="casa" aria-pressed="${!vs}">Casa</button><button data-act="pview" data-id="shelf" aria-pressed="${!!vs}">Estanterías</button></div>`+(vs?`<div class="chips" style="width:100%;padding:6px 0 0">${ss.map(x=>`<button class="chip" data-act="pstore" data-id="${esc(x.id)}" aria-pressed="${x.id===vs.id}"><span class="dot" style="background:${esc(x.color)}"></span>${esc(x.name)}${tiendas(x).length>1&&x.id===vs.id?' · '+esc(vt.name):''}</button>`).join('')}</div>`:'');
   const gOf=p=>{if(vs){const x=shelfOf(p,vs.id);return x?{k:x.n,name:shelfName(x)}:{k:1e6,name:'Sin estante en '+vs.name+(tiendas(vs).length>1?' · '+vt.name:'')}}const c=catOf(p);return{k:c?catIdx(p):1e6,name:c?c.name:'Sin categoría de casa'}};
-  awake.sort((a,b)=>gOf(a).k-gOf(b).k||String(a.name).localeCompare(String(b.name),'es',{sensitivity:'base'}));
+  const shown=vs?awake.filter(p=>shelfOf(p,vs.id)||storeOf(p)===vs.id):awake;
+  shown.sort((a,b)=>gOf(a).k-gOf(b).k||String(a.name).localeCompare(String(b.name),'es',{sensitivity:'base'}));
   let lastS=null,lastC=null;
-  $('#prodBody').innerHTML=dupHtml+awake.map(p=>{
+  $('#prodBody').innerHTML=dupHtml+shown.map(p=>{
     const st=status(p),s=S.stores[storeOf(p)],c=catOf(p),xs=shelfOf(p,storeOf(p));
     let head='';const cname=gOf(p).name;
     if(cname!==lastS){lastS=cname;head+=`<div class="cat">${esc(cname)}</div>`}
