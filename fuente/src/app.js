@@ -110,7 +110,8 @@ async function login(){
 }
 
 /* ---------- lógica de fechas ---------- */
-function shopDate(){const t=today();const sd=S.config.shopDay==null?6:+S.config.shopDay;return add(t,(sd-t.getDay()+7)%7)}
+function rawShop(){const t=today();const sd=S.config.shopDay==null?6:+S.config.shopDay;return add(t,(sd-t.getDay()+7)%7)}
+function shopDate(){let d=rawShop();const dn=S.hogar&&S.hogar.doneFor;if(dn)while(iso(d)<=dn)d=add(d,7);return d}
 function dueOf(p){return p.days>0&&p.last?add(parse(p.last),+p.days):null}
 function status(p){
   const shop=shopDate(),hz=add(shop,7),t=today();
@@ -346,6 +347,9 @@ function renderExtra(X){
     <p class="note">Esta lista es independiente de la semanal: lo que marques aquí no cambia la semanal ni la cuenta de días de los productos.</p>`;
   $('#listBody').innerHTML=h;
 }
+function doneHtml(){
+  const back=S.hogar&&S.hogar.doneFor&&iso(rawShop())<=S.hogar.doneFor;
+  return `<div class="btns"><button class="btn donebtn" style="flex:1" data-act="shopdone">✓ Compra finalizada</button></div><p class="note" style="text-align:center;margin-top:2px">Pasa a la lista de la próxima compra. Lo que no hayas cogido seguirá en ella.${back?` <button class="linkbtn" data-act="shopundo">Volver a la compra anterior</button>`:''}</p>`}
 function renderList(){
   const X=S.extras[S.lv];if(X){renderExtra(X);return}
   if(S.lv!=='week'){$('#listBody').innerHTML='<div class="empty">Cargando…</div>';return}
@@ -375,7 +379,7 @@ function renderList(){
   const closed=S.hogar&&S.hogar.closedFor===iso(shopDate());
   document.querySelector('#v-lista .search').hidden=!!closed&&!S.addOpen;
   if(closed){
-    h+=`<div class="closedbar"><span>Lista finalizada: solo ves lo que hay que comprar.</span><button class="mini" data-act="addopen">+ Añadir</button><button class="mini" data-act="reopen">Reabrir</button></div>`;
+    h+=`<div class="closedbar"><span>Lista finalizada: solo ves lo que hay que comprar.</span><button class="mini" data-act="addopen">+ Añadir</button><button class="mini" data-act="reopen">Reabrir</button></div>`+doneHtml();
   }else{
     const all_=rows.filter(x=>!x[1].in&&!x[1].sleep&&(S.filter==='all'||storeOf(x[0])===S.filter));
     const post=all_.filter(x=>x[1].snoozed),rest=all_.filter(x=>!x[1].snoozed);
@@ -385,6 +389,7 @@ function renderList(){
     const orow=(p,why,xs)=>`<div class="row other">${thumb(p)}<button class="main" style="padding-left:14px" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(why)}${xs?' · '+esc(shelfName(xs)):''}</small></button><div class="side"><button class="addbtn" data-act="want" data-id="${esc(p.id)}" aria-label="Añadir ${esc(p.name)} a la lista">+</button></div></div>`;
     let lastS=null,lastC=null;
     if(inl.length)h+=`<div class="btns"><button class="btn" style="flex:1" data-act="close">Finalizar lista</button></div>`;
+    h+=doneHtml();
     if(rest.length){
       h+=`<div class="divider"><span>Otros productos · ${rest.length}</span></div><p class="note">No tocan esta semana. Toca + para añadirlos.</p>`;
       rest.forEach(x=>{const p=x[0];const s=S.stores[storeOf(p)];const st=x[1];const c=catOf(p),xs=shelfOf(p,storeOf(p)),pl={cat:c?c.name:'Sin categoría de casa',shelf:''};
@@ -824,6 +829,10 @@ async function act(el){
   const a=el.dataset.act,id=el.dataset.id,p=S.products[id],s=S.stores[id];
   const ci=+el.dataset.c,si=+el.dataset.s;
   switch(a){
+    case 'shopdone':{const cur=shopDate(),nx=add(cur,7);const left=Object.values(S.products).filter(p=>{const st=status(p);return st.in&&!st.got}).length;
+      if(!await askConfirm('Compra finalizada','Se cierra la compra del '+fmt(cur)+' y pasas a la del '+fmt(nx)+'.'+(left?' '+left+(left>1?' productos sin coger seguirán':' producto sin coger seguirá')+' en la lista.':''),'Finalizar'))break;
+      const ch={doneFor:iso(cur),closedFor:null};S.hogar=Object.assign({},S.hogar,ch);render();window.scrollTo(0,0);updateDoc(doc(fs,'hogares',H),ch).catch(fail);toast('Ya ves la lista del '+fmt(nx));break}
+    case 'shopundo':{const prev=add(shopDate(),-7);const ch={doneFor:iso(add(prev,-7))};S.hogar=Object.assign({},S.hogar,ch);render();window.scrollTo(0,0);updateDoc(doc(fs,'hogares',H),ch).catch(fail);toast('Vuelves a la compra del '+fmt(shopDate()));break}
     case 'close':updateDoc(doc(fs,'hogares',H),{closedFor:iso(shopDate())}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:iso(shopDate())});render();window.scrollTo(0,0);toast('Lista finalizada');break;
     case 'reopen':updateDoc(doc(fs,'hogares',H),{closedFor:null}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:null});render();break;
     case 'placeby':placeStart();break;
