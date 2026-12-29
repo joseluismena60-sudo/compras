@@ -410,12 +410,12 @@ function renderProds(){
   if(!Object.keys(S.products).length){$('#prodBody').innerHTML='<div class="empty">Sin productos todavía.</div>';return}
   if(!list.length){$('#prodBody').innerHTML=`<div class="empty">No hay ningún «${esc($('#pq').value)}».<div class="btns" style="justify-content:center"><button class="btn" data-act="newprod" data-name="${esc($('#pq').value)}">Crear producto</button></div></div>`;return}
   const t=today();
-  const isSleep=p=>{const st=status(p);return !st.in&&(st.sleep||(st.snoozed&&st.eff>=add(shopDate(),7)))};
+  const isSleep=p=>{const st=status(p);return !st.in&&!!st.sleep};
   const awake=list.filter(p=>!isSleep(p)),asleep=list.filter(isSleep);
   const groupsD={};Object.values(S.products).forEach(p=>{const k=key(p.name);(groupsD[k]=groupsD[k]||[]).push(p)});
   const dups=Object.values(groupsD).filter(g=>g.length>1);
   const dupHtml=dups.length&&!q?`<div class="banner"><b>Productos repetidos:</b> ${dups.map(g=>esc(g.map(p=>p.name).join(' / '))).join(' · ')}. Elimina el que sobre desde su ficha.</div>`:'';
-  const sleepHtml=asleep.length?`<div class="divider"><span>Dormidos · ${asleep.length}</span></div><p class="note">Fuera de temporada o pospuestos. No salen en la lista hasta que les toque.</p>`+asleep.map(p=>{const st=status(p);const s=S.stores[storeOf(p)];
+  const sleepHtml=asleep.length?`<div class="divider"><span>Fuera de temporada · ${asleep.length}</span></div><p class="note">No salen en la lista hasta que vuelva su temporada.</p>`+asleep.map(p=>{const st=status(p);const s=S.stores[storeOf(p)];
     return `<div class="row other">${thumb(p)}<button class="main" style="padding-left:14px" data-act="edit" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(st.sleep?st.why:'Pospuesto hasta el '+fmt(st.eff))}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="mini" data-act="wake" data-id="${esc(p.id)}">Despertar</button></div></div>`}).join(''):'';
   const sOrd=sid=>{const x=S.stores[sid];return x?(x.order||0):1e9};
   awake.sort((a,b)=>catIdx(a)-catIdx(b)||String(a.name).localeCompare(b.name));
