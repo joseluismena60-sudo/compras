@@ -335,6 +335,7 @@ function rowHtml(p,st,sid,here){
   return `<div class="row ${st.got?'got':''} ${st.kind||''}">
     <button class="tick" data-act="tick" data-id="${esc(p.id)}" aria-label="${st.got?'Desmarcar':'Marcar comprado'} ${esc(p.name)}"><span>${st.got?'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg>':''}</span></button>
     ${thumb(p)}<button class="main" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}${st.kind==='early'?'<span class="pill">adelantado</span>':st.kind==='season'?'<span class="pill">temporada</span>':st.kind==='fresh'?'<span class="pill new">nuevo</span>':''}</b><small><span class="why">${esc(st.why)}</span>${where?' · '+esc(where):''}${p.note?' · '+esc(p.note):''}</small></button>
+    ${st.got?'':(()=>{const w=suggestWeeks(p);return `<div class="side"><button class="snzb" data-act="qsnooze" data-id="${esc(p.id)}" aria-label="Posponer ${esc(p.name)} ${w===4?'1 mes':w+(w>1?' semanas':' semana')}"><span>Posponer</span><b>${w===4?'1 mes':w+' sem'}</b></button></div>`})()}
   </div>`;
 }
 
@@ -866,6 +867,7 @@ async function act(el){
     case 'close':updateDoc(doc(fs,'hogares',H),{closedFor:iso(shopDate())}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:iso(shopDate())});render();window.scrollTo(0,0);toast('Lista finalizada');break;
     case 'reopen':updateDoc(doc(fs,'hogares',H),{closedFor:null}).catch(fail);S.hogar=Object.assign({},S.hogar,{closedFor:null});render();break;
     case 'placeby':placeStart();break;
+    case 'qsnooze':{if(!p)break;const w=suggestWeeks(p),tg=add(shopDate(),7*w);upd(p,{snooze:iso(tg),want:false});toast(p.name+' pospuesto hasta el '+fmt(tg)+'. Lo tienes abajo, en Pospuestos.');break}
     case 'pview':S.pview=id;try{localStorage.setItem('compras-pview',id)}catch(e){}renderProds();break;
     case 'pstore':S.pstore=id;try{localStorage.setItem('compras-pstore',id)}catch(e){}renderProds();break;
     case 'sortby':S.sortBy=id;try{localStorage.setItem('compras-sort',id)}catch(e){}render();break;
