@@ -359,6 +359,31 @@ function renderExtra(X){
     <p class="note">Esta lista es independiente de la semanal: lo que marques aquí no cambia la semanal ni la cuenta de días de los productos.</p>`;
   $('#listBody').innerHTML=h;
 }
+/* Lista por casa (2-ene): por categorías; en cada una, primero lo propuesto y después el resto de esa categoría (otros y pospuestos juntos). Versión anterior: commit a512196 */
+function renderListCasa(rows,inl){
+  const closed=S.hogar&&S.hogar.closedFor===iso(shopDate());
+  document.querySelector('#v-lista .search').hidden=!!closed&&!S.addOpen;
+  const flt=x=>S.filter==='all'||storeOf(x[0])===S.filter;
+  const rest=closed?[]:rows.filter(x=>!x[1].in&&!x[1].sleep&&flt(x));
+  const gk=p=>{const c=catOf(p);return c?c.id:'_'};
+  const cats=catList().map(c=>({id:c.id,name:c.name})).concat([{id:'_',name:'Sin categoría de casa'}]);
+  const byName=(a,b)=>String(a[0].name).localeCompare(String(b[0].name),'es',{sensitivity:'base'});
+  const orow=(p,why)=>{const s=S.stores[storeOf(p)];return `<div class="row other">${thumb(p)}<button class="main" style="padding-left:14px" data-act="item" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>${esc(why)}${s?' · '+esc(s.name):''}</small></button><div class="side"><button class="addbtn" data-act="want" data-id="${esc(p.id)}" aria-label="Añadir ${esc(p.name)} a la lista">+</button></div></div>`};
+  let h='';
+  cats.forEach(c=>{
+    const mine=inl.filter(x=>gk(x[0])===c.id),pend=mine.filter(x=>!x[1].got).sort(byName),got=mine.filter(x=>x[1].got).sort(byName),oth=rest.filter(x=>gk(x[0])===c.id).sort(byName);
+    if(!pend.length&&!got.length&&!oth.length)return;
+    h+=`<div class="cat">${esc(c.name)}${pend.length?`<span class="cnt" aria-label="${pend.length} por coger">${pend.length}</span>`:''}</div>`;
+    pend.concat(got).forEach(x=>{h+=rowHtml(x[0],x[1],storeOf(x[0]))});
+    oth.forEach(x=>{const st=x[1];h+=orow(x[0],st.snoozed?'Pospuesto hasta el '+fmt(st.eff):st.next?st.why:st.eff?'Le quedan ~'+diff(st.eff,today())+' días':'Solo a mano')});
+  });
+  if(!inl.length)h+=`<div class="empty">Nada que comprar${S.filter==='all'?' esta semana':' en este súper'}.</div>`;
+  if(closed)h+=`<div class="closedbar"><span>Lista finalizada: solo ves lo que hay que comprar.</span><button class="mini" data-act="addopen">+ Añadir</button><button class="mini" data-act="reopen">Reabrir</button></div>`;
+  else if(inl.length)h+=`<div class="btns"><button class="btn" style="flex:1" data-act="close">Finalizar lista</button></div>`;
+  h+=doneHtml();
+  if(S.newBanner)h=`<div class="newbanner" role="status"><span>${esc(S.newBanner)}</span><button class="mini" data-act="bannerx">Vale</button></div>`+h;
+  $('#listBody').innerHTML=h;
+}
 function doneHtml(){
   const H_=S.hogar||{},back=H_.doneFor&&(H_.undoDone?iso(rawShop())<=iso(add(parse(H_.doneFor),7)):iso(rawShop())<=H_.doneFor);
   return `<div class="btns"><button class="btn donebtn" style="flex:1" data-act="shopdone">✓ Compra finalizada</button></div><p class="note" style="text-align:center;margin-top:2px">Pasa a la lista de la próxima compra. Lo que no hayas cogido seguirá en ella.${back?` <button class="linkbtn" data-act="shopundo">Volver a la compra anterior</button>`:''}</p>`}
@@ -375,6 +400,7 @@ function renderList(){
   const groups={};inl.forEach(x=>{const s=storeOf(x[0]);(groups[s]=groups[s]||[]).push(x)});
   const order=storeList().map(s=>s.id).concat('none');
   let h='';
+  if(S.sortBy==='casa'){renderListCasa(rows,inl);return}
   order.forEach(sid=>{
     const g=groups[sid];if(!g)return;
     const s=S.stores[sid];
